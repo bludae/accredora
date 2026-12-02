@@ -1,0 +1,202 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public institutional directory profile for an ACCREDORA member without PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "staff", "reviewer"] },
+        "visibility": { "type": "string", "enum": ["institution"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "department", "title", "role", "visibility", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII record for a user containing institutional email address.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted institutional administrator registry entry.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedBy", "createdAt"]
+    },
+    "AccreditationCriterion": {
+      "title": "AccreditationCriterion",
+      "description": "Accreditation standard criterion with evidence quota and responsible owner.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "standardId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "standardTitle": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "department": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "assigneeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assigneeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "requiredCount": { "type": "integer" },
+        "dueDate": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "visibility": { "type": "string", "enum": ["institution"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "code", "standardId", "standardTitle", "title", "description",
+        "department", "assigneeId", "assigneeName", "requiredCount",
+        "dueDate", "status", "visibility", "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "EvidenceArtifact": {
+      "title": "EvidenceArtifact",
+      "description": "Uploaded institutional evidence metadata, AI classification mapping, and verification state.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "fileType": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "fileSizeBytes": { "type": "integer" },
+        "department": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 2500 },
+        "criterionIds": { "type": "array" },
+        "tags": { "type": "array" },
+        "aiConfidence": { "type": "number" },
+        "aiRationale": { "type": "string", "minLength": 0, "maxLength": 1500 },
+        "aiGaps": { "type": "array" },
+        "status": { "type": "string", "enum": ["pending", "under_review", "verified", "rejected", "archived"] },
+        "reviewNote": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "reviewedBy": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploadedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "version": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "visibility": { "type": "string", "enum": ["institution"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "fileName", "fileType", "fileSizeBytes", "department",
+        "summary", "criterionIds", "tags", "aiConfidence", "aiRationale",
+        "aiGaps", "status", "reviewNote", "reviewedBy", "uploadedBy",
+        "uploadedByName", "version", "visibility", "createdAt", "updatedAt"
+      ]
+    },
+    "GeneratedNarrative": {
+      "title": "GeneratedNarrative",
+      "description": "AI-assisted accreditation narrative or Self-Assessment Report section draft.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "documentType": { "type": "string", "enum": ["self_assessment", "criterion_narrative", "gap_remediation", "executive_summary"] },
+        "standardId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contentMarkdown": { "type": "string", "minLength": 10, "maxLength": 40000 },
+        "citedEvidenceIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["draft", "approved", "finalized"] },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "visibility": { "type": "string", "enum": ["institution"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "documentType", "standardId", "contentMarkdown",
+        "citedEvidenceIds", "status", "authorId", "authorName",
+        "visibility", "createdAt", "updatedAt"
+      ]
+    },
+    "SubmissionPackage": {
+      "title": "SubmissionPackage",
+      "description": "Accreditation submission dossier manifest, readiness sign-off, and lock status.",
+      "type": "object",
+      "properties": {
+        "cycleName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "accreditingBody": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "targetDate": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "includedDocumentIds": { "type": "array" },
+        "checklistCompleted": { "type": "array" },
+        "readinessScore": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "in_review", "locked", "submitted"] },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "visibility": { "type": "string", "enum": ["institution"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "cycleName", "accreditingBody", "targetDate", "includedDocumentIds",
+        "checklistCompleted", "readinessScore", "status", "ownerId",
+        "visibility", "createdAt", "updatedAt"
+      ]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Immutable real-time activity audit log entry.",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorRole": { "type": "string", "enum": ["admin", "staff", "reviewer"] },
+        "action": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "resourceType": { "type": "string", "enum": ["evidence", "criterion", "document", "submission", "user", "system"] },
+        "resourceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 500 },
+        "visibility": { "type": "string", "enum": ["institution"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "actorId", "actorName", "actorRole", "action",
+        "resourceType", "resourceId", "summary", "visibility", "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public institutional directory profiles (PII-free)."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Owner/Admin-only private PII subcollection."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted institutional admin registry."
+    },
+    "/criteria/{criterionId}": {
+      "schema": { "$ref": "#/entities/AccreditationCriterion" },
+      "description": "Accreditation standards and criteria records."
+    },
+    "/evidence/{evidenceId}": {
+      "schema": { "$ref": "#/entities/EvidenceArtifact" },
+      "description": "Accreditation evidence repository artifacts and AI classifications."
+    },
+    "/generatedDocs/{docId}": {
+      "schema": { "$ref": "#/entities/GeneratedNarrative" },
+      "description": "AI-generated accreditation narratives and SAR drafts."
+    },
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/SubmissionPackage" },
+      "description": "Accreditation submission dossiers and readiness manifests."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Immutable real-time activity audit trail."
+    }
+  }
+}

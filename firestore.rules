@@ -1,0 +1,390 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 0: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'safwancgm@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        isBootstrappedAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isReviewer() {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'reviewer';
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringList(arr, maxItems) {
+      return arr is list && arr.size() <= maxItems && (arr.size() == 0 || arr[0] is string);
+    }
+
+    // --- Validation Blueprints (Pillar 2: Anti-Update-Gap) ---
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'department', 'title', 'role', 'visibility', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'department', 'title', 'role', 'visibility', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isBoundedString(data.displayName, 1, 120) &&
+        isBoundedString(data.department, 1, 120) &&
+        isBoundedString(data.title, 1, 120) &&
+        data.role in ['admin', 'staff', 'reviewer'] &&
+        data.visibility == 'institution' &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isBoundedString(data.email, 3, 254) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'grantedBy', 'createdAt']) &&
+        isValidId(data.uid) &&
+        isValidId(data.grantedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCriterion(data) {
+      return data.keys().hasAll([
+          'code', 'standardId', 'standardTitle', 'title', 'description',
+          'department', 'assigneeId', 'assigneeName', 'requiredCount',
+          'dueDate', 'status', 'visibility', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'code', 'standardId', 'standardTitle', 'title', 'description',
+          'department', 'assigneeId', 'assigneeName', 'requiredCount',
+          'dueDate', 'status', 'visibility', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isBoundedString(data.code, 2, 32) &&
+        isValidId(data.standardId) &&
+        isBoundedString(data.standardTitle, 2, 160) &&
+        isBoundedString(data.title, 3, 200) &&
+        isBoundedString(data.description, 5, 1500) &&
+        isBoundedString(data.department, 2, 120) &&
+        isValidId(data.assigneeId) &&
+        isBoundedString(data.assigneeName, 1, 120) &&
+        data.requiredCount is int && data.requiredCount >= 1 && data.requiredCount <= 50 &&
+        isBoundedString(data.dueDate, 4, 32) &&
+        data.status in ['active', 'archived'] &&
+        data.visibility == 'institution' &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEvidence(data) {
+      return data.keys().hasAll([
+          'title', 'fileName', 'fileType', 'fileSizeBytes', 'department',
+          'summary', 'criterionIds', 'tags', 'aiConfidence', 'aiRationale',
+          'aiGaps', 'status', 'reviewNote', 'reviewedBy', 'uploadedBy',
+          'uploadedByName', 'version', 'visibility', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'fileName', 'fileType', 'fileSizeBytes', 'department',
+          'summary', 'criterionIds', 'tags', 'aiConfidence', 'aiRationale',
+          'aiGaps', 'status', 'reviewNote', 'reviewedBy', 'uploadedBy',
+          'uploadedByName', 'version', 'visibility', 'createdAt', 'updatedAt'
+        ]) &&
+        isBoundedString(data.title, 2, 240) &&
+        isBoundedString(data.fileName, 1, 240) &&
+        isBoundedString(data.fileType, 2, 40) &&
+        data.fileSizeBytes is int && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 524288000 &&
+        isBoundedString(data.department, 2, 120) &&
+        isBoundedString(data.summary, 1, 2500) &&
+        isValidStringList(data.criterionIds, 20) &&
+        isValidStringList(data.tags, 15) &&
+        data.aiConfidence is number && data.aiConfidence >= 0 && data.aiConfidence <= 100 &&
+        isBoundedString(data.aiRationale, 0, 1500) &&
+        isValidStringList(data.aiGaps, 15) &&
+        data.status in ['pending', 'under_review', 'verified', 'rejected', 'archived'] &&
+        isBoundedString(data.reviewNote, 0, 1000) &&
+        isBoundedString(data.reviewedBy, 0, 128) &&
+        isValidId(data.uploadedBy) &&
+        isBoundedString(data.uploadedByName, 1, 120) &&
+        isBoundedString(data.version, 1, 32) &&
+        data.visibility == 'institution' &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGeneratedDoc(data) {
+      return data.keys().hasAll([
+          'title', 'documentType', 'standardId', 'contentMarkdown',
+          'citedEvidenceIds', 'status', 'authorId', 'authorName',
+          'visibility', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'documentType', 'standardId', 'contentMarkdown',
+          'citedEvidenceIds', 'status', 'authorId', 'authorName',
+          'visibility', 'createdAt', 'updatedAt'
+        ]) &&
+        isBoundedString(data.title, 2, 240) &&
+        data.documentType in ['self_assessment', 'criterion_narrative', 'gap_remediation', 'executive_summary'] &&
+        isValidId(data.standardId) &&
+        isBoundedString(data.contentMarkdown, 10, 40000) &&
+        isValidStringList(data.citedEvidenceIds, 50) &&
+        data.status in ['draft', 'approved', 'finalized'] &&
+        isValidId(data.authorId) &&
+        isBoundedString(data.authorName, 1, 120) &&
+        data.visibility == 'institution' &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSubmission(data) {
+      return data.keys().hasAll([
+          'cycleName', 'accreditingBody', 'targetDate', 'includedDocumentIds',
+          'checklistCompleted', 'readinessScore', 'status', 'ownerId',
+          'visibility', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'cycleName', 'accreditingBody', 'targetDate', 'includedDocumentIds',
+          'checklistCompleted', 'readinessScore', 'status', 'ownerId',
+          'visibility', 'createdAt', 'updatedAt'
+        ]) &&
+        isBoundedString(data.cycleName, 2, 160) &&
+        isBoundedString(data.accreditingBody, 2, 160) &&
+        isBoundedString(data.targetDate, 4, 32) &&
+        isValidStringList(data.includedDocumentIds, 200) &&
+        isValidStringList(data.checklistCompleted, 50) &&
+        data.readinessScore is number && data.readinessScore >= 0 && data.readinessScore <= 100 &&
+        data.status in ['draft', 'in_review', 'locked', 'submitted'] &&
+        isValidId(data.ownerId) &&
+        data.visibility == 'institution' &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'actorId', 'actorName', 'actorRole', 'action',
+          'resourceType', 'resourceId', 'summary', 'visibility', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'actorId', 'actorName', 'actorRole', 'action',
+          'resourceType', 'resourceId', 'summary', 'visibility', 'createdAt'
+        ]) &&
+        isValidId(data.actorId) &&
+        isBoundedString(data.actorName, 1, 120) &&
+        data.actorRole in ['admin', 'staff', 'reviewer'] &&
+        isBoundedString(data.action, 2, 64) &&
+        data.resourceType in ['evidence', 'criterion', 'document', 'submission', 'user', 'system'] &&
+        isBoundedString(data.resourceId, 1, 128) &&
+        isBoundedString(data.summary, 2, 500) &&
+        data.visibility == 'institution' &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Users (Public Directory Profile - PII Isolated)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || existing().visibility == 'institution');
+      allow list: if isSignedIn() && existing().visibility == 'institution';
+      allow create: if isVerified() && isValidId(userId) && isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (isOwner(userId) && incoming().role == 'staff') ||
+          isAdmin()
+        );
+      allow update: if isVerified() && isValidId(userId) && isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'department', 'title', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(userId) && isAdmin();
+
+      // Isolated PII Subcollection
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if false;
+        allow create, update: if isVerified() && isValidId(userId) && isValidId(docId) &&
+          isValidUserPrivateInfo(incoming()) &&
+          incoming().uid == userId &&
+          incoming().updatedAt == request.time &&
+          (isOwner(userId) || isAdmin());
+        allow delete: if isVerified() && isValidId(userId) && isValidId(docId) && isAdmin();
+      }
+    }
+
+    // 2. Trusted Admins Registry
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if false;
+      allow create: if isVerified() && isValidId(adminId) && isValidAdminRecord(incoming()) &&
+        incoming().uid == adminId &&
+        incoming().grantedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(adminId) && isAdmin();
+    }
+
+    // 3. Accreditation Criteria
+    match /criteria/{criterionId} {
+      allow get: if isSignedIn() && isValidId(criterionId) && existing().visibility == 'institution';
+      allow list: if isSignedIn() && existing().visibility == 'institution';
+      allow create: if isVerified() && isValidId(criterionId) && isValidCriterion(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isVerified() && isValidId(criterionId) && isValidCriterion(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().status != 'archived' &&
+            existing().assigneeId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['description', 'dueDate', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(criterionId) && isAdmin();
+    }
+
+    // 4. Evidence Artifacts Repository
+    match /evidence/{evidenceId} {
+      allow get: if isSignedIn() && isValidId(evidenceId) && (existing().uploadedBy == request.auth.uid || existing().visibility == 'institution');
+      allow list: if isSignedIn() && (existing().uploadedBy == request.auth.uid || existing().visibility == 'institution');
+      allow create: if isVerified() && isValidId(evidenceId) && isValidEvidence(incoming()) &&
+        incoming().uploadedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || (!isReviewer() && incoming().status in ['pending', 'under_review']));
+      allow update: if isVerified() && isValidId(evidenceId) && isValidEvidence(incoming()) &&
+        incoming().uploadedBy == existing().uploadedBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            !isReviewer() &&
+            existing().status != 'archived' &&
+            existing().status != 'verified' &&
+            existing().uploadedBy == request.auth.uid &&
+            incoming().status in ['pending', 'under_review'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'summary', 'criterionIds', 'tags', 'aiConfidence', 'aiRationale', 'aiGaps', 'status', 'version', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerified() && isValidId(evidenceId) && (isAdmin() || (!isReviewer() && existing().uploadedBy == request.auth.uid && existing().status == 'pending'));
+    }
+
+    // 5. Generated Narratives & SAR Documents
+    match /generatedDocs/{docId} {
+      allow get: if isSignedIn() && isValidId(docId) && (existing().authorId == request.auth.uid || existing().visibility == 'institution');
+      allow list: if isSignedIn() && (existing().authorId == request.auth.uid || existing().visibility == 'institution');
+      allow create: if isVerified() && isValidId(docId) && isValidGeneratedDoc(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || (!isReviewer() && incoming().status == 'draft'));
+      allow update: if isVerified() && isValidId(docId) && isValidGeneratedDoc(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            !isReviewer() &&
+            existing().status != 'finalized' &&
+            existing().authorId == request.auth.uid &&
+            incoming().status == 'draft' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'contentMarkdown', 'citedEvidenceIds', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(docId) && (isAdmin() || (!isReviewer() && existing().authorId == request.auth.uid && existing().status == 'draft'));
+    }
+
+    // 6. Submission Preparation Packages
+    match /submissions/{submissionId} {
+      allow get: if isSignedIn() && isValidId(submissionId) && existing().visibility == 'institution';
+      allow list: if isSignedIn() && existing().visibility == 'institution';
+      allow create: if isVerified() && isValidId(submissionId) && isValidSubmission(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isVerified() && isValidId(submissionId) && isValidSubmission(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            !isReviewer() &&
+            existing().status != 'submitted' &&
+            existing().status != 'locked' &&
+            existing().ownerId == request.auth.uid &&
+            incoming().status in ['draft', 'in_review'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['includedDocumentIds', 'checklistCompleted', 'readinessScore', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(submissionId) && isAdmin();
+    }
+
+    // 7. Real-Time Immutable Activity Audit Logs
+    match /auditLogs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && (existing().actorId == request.auth.uid || existing().visibility == 'institution');
+      allow list: if isSignedIn() && (existing().actorId == request.auth.uid || existing().visibility == 'institution');
+      allow create: if isVerified() && isValidId(logId) && isValidAuditLog(incoming()) &&
+        incoming().actorId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}
