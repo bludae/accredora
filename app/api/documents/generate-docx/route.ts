@@ -20,6 +20,11 @@ import type { EvidenceTemplate } from '@/lib/types';
 
 export const runtime = 'nodejs';
 
+interface AnnexureInput {
+  fileName: string;
+  fileType?: string;
+}
+
 interface UploadedPhotoInput {
   name: string;
   dataUrl: string;
@@ -38,6 +43,16 @@ function decodeDataUrl(dataUrl: string): { buffer: Buffer; ext: 'png' | 'jpg' } 
   } catch {
     return null;
   }
+}
+
+/** Shows ISO dates (YYYY-MM-DD, as stored by date inputs) in the Indian DD/MM/YYYY style. */
+function formatFieldValue(field: { type: string }, raw: unknown): string {
+  const value = String(raw ?? '').trim();
+  if (field.type === 'date') {
+    const m = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  }
+  return value;
 }
 
 function sanitizePdfText(text: string): string {
@@ -79,6 +94,24 @@ export async function POST(req: NextRequest) {
     const photos: UploadedPhotoInput[] = Array.isArray(body.photos)
       ? body.photos.slice(0, 6)
       : [];
+    // Supporting files staff uploaded for this programme (circular, attendance, brochure ...).
+    // Only names/types are listed in the report; the files themselves are filed as linked evidence.
+    const annexures: AnnexureInput[] = Array.isArray(body.annexures)
+      ? (body.annexures as unknown[])
+          .filter(
+            (a): a is AnnexureInput =>
+              typeof a === 'object' && a !== null && typeof (a as AnnexureInput).fileName === 'string'
+          )
+          .slice(0, 20)
+          .map((a) => ({
+            fileName: a.fileName.trim().slice(0, 160),
+            fileType: typeof a.fileType === 'string' ? a.fileType.trim().slice(0, 12).toUpperCase() : undefined,
+          }))
+          .filter((a) => a.fileName.length > 0)
+      : [];
+    const annexureLines = annexures.map(
+      (a, i) => `Annexure ${i + 1}: ${a.fileName}${a.fileType ? ` (${a.fileType})` : ''}`
+    );
     const department =
       typeof body.department === 'string' && body.department.trim()
         ? body.department.trim()
@@ -171,7 +204,7 @@ export async function POST(req: NextRequest) {
               new TableCell({
                 children: [
                   new Paragraph({
-                    children: [new TextRun({ text: String(values[field.name] || '—'), size: 20 })],
+                    children: [new TextRun({ text: formatFieldValue(field, values[field.name]) || '—', size: 20 })],
                   }),
                 ],
               }),
@@ -296,6 +329,23 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    if (annexureLines.length > 0) {
+      docChildren.push(
+        new Paragraph({
+          text: 'Supporting Documents (Annexures)',
+          heading: HeadingLevel.HEADING_3,
+          spacing: { before: 200, after: 120 },
+        }),
+        ...annexureLines.map(
+          (line) =>
+            new Paragraph({
+              spacing: { after: 60 },
+              children: [new TextRun({ text: line, size: 20 })],
+            })
+        )
+      );
+    }
+
     // Signature block
     docChildren.push(
       new Paragraph({ text: '', spacing: { before: 280 } }),
@@ -398,7 +448,7 @@ export async function POST(req: NextRequest) {
       ['Template', template.name],
       ['Department', department],
       ['Suggested NAAC Indicator', criterionCode],
-      ...metaFields.map((f): [string, string] => [f.label, String(values[f.name] || '—')]),
+      ...metaFields.map((f): [string, string] => [f.label, formatFieldValue(f, values[f.name]) || '—']),
     ];
 
     for (const [label, val] of metaPairs) {
@@ -410,12 +460,18 @@ export async function POST(req: NextRequest) {
         font: fontBold,
         color: rgb(0.15, 0.2, 0.28),
       });
-      page.drawText(sanitizePdfText(val).slice(0, 65), {
-        x: marginX + 165,
-        y: cursorY,
-        size: 9.5,
-        font: fontRegular,
-        color: rgb(0.1, 0.14, 0.2),
+      // Wrap long values (e.g. several resource persons) instead of cutting them off.
+      const valueLines = wrapTextLines(val, 62).slice(0, 8);
+      valueLines.forEach((line, idx) => {
+        if (idx > 0) ensureSpace(14);
+        page.drawText(line, {
+          x: marginX + 165,
+          y: cursorY,
+          size: 9.5,
+          font: fontRegular,
+          color: rgb(0.1, 0.14, 0.2),
+        });
+        if (idx < valueLines.length - 1) cursorY -= 13;
       });
       cursorY -= 16;
     }
@@ -474,6 +530,51 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    if (annexureLines.length > 0) {
+      ensureSpace(34);
+      cursorY -= 6;
+      page.drawText('Supporting Documents (Annexures)', {
+        x: marginX,
+        y: cursorY,
+        size: 10.5,
+        font: fontBold,
+        color: rgb(0.06, 0.09, 0.16),
+      });
+      cursorY -= 15;
+      for (const line of annexureLines) {
+        for (const wrapped of wrapTextLines(line, 84)) {
+          ensureSpace(14);
+          page.drawText(wrapped, {
+            x: marginX,
+            y: cursorY,
+            size: 9.5,
+            font: fontRegular,
+            color: rgb(0.18, 0.22, 0.28),
+          });
+          cursorY -= 13.5;
+        }
+      }
+    }
+
+    // Signature block (the DOCX already had one; the PDF did not)
+    ensureSpace(60);
+    cursorY -= 36;
+    page.drawText('Coordinator Signature: ____________________', {
+      x: marginX,
+      y: cursorY,
+      size: 9.5,
+      font: fontRegular,
+      color: rgb(0.1, 0.14, 0.2),
+    });
+    page.drawText('Principal / IQAC Verification: ____________________', {
+      x: marginX + 250,
+      y: cursorY,
+      size: 9.5,
+      font: fontRegular,
+      color: rgb(0.1, 0.14, 0.2),
+    });
+    cursorY -= 20;
+
     page.drawText(sanitizePdfText(footerText).slice(0, 95), {
       x: marginX,
       y: 28,
@@ -496,6 +597,7 @@ export async function POST(req: NextRequest) {
       titleValue,
       ...metaPairs.map(([k, v]) => `${k}: ${v}`),
       ...bodyFields.map((f) => `${f.label}:\n${values[f.name] || ''}`),
+      ...(annexureLines.length ? ['Supporting Documents (Annexures):', ...annexureLines] : []),
     ]
       .join('\n')
       .slice(0, 20000);

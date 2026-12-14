@@ -27,6 +27,7 @@ ACCREDORA is a Next.js 15 + React 19 + TypeScript + Firebase (Auth, Firestore, S
 6. **Institutional Insights Workbench**
    - K-Means++ clustering with Elbow WCSS curve & 2D PCA projection, Collapsed Gibbs Sampling LDA topic modeling, VADER-style feedback sentiment analysis, and side-by-side TextRank Extractive vs. Gemini Abstractive summaries.
 7. **Standardized NAAC Document Templates (DOCX + PDF) & Submission Package (ZIP)**
+   - **Programme files → filled report:** staff attach a programme's circular, brochure, attendance sheet or notes; text is extracted (text layer / OCR) and the from-scratch auto-fill suggests a value for each template field with a confidence level and source file. Suggestions run locally and are only applied after staff review; the files are listed in the report as numbered annexures and filed as linked evidence.
    - 7 built-in Don Bosco College templates + Admin Template Builder, embedded photos, optional side-by-side Gemini wording refinement, and real `.docx` (`docx`) + `.pdf` (`pdf-lib`) export.
    - Submission Prep packages verified, non-duplicate evidence into `/{standardId}/{criterionCode}/` folders inside a real `.zip` (`jszip`) with an automated `00_NAAC_Index_and_Checklist.pdf` and a 3-sheet `00_NAAC_Evidence_Checklist.xlsx` (`exceljs`).
 8. **Human-in-the-Loop IQAC Review Queue**
@@ -57,6 +58,7 @@ ACCREDORA is a Next.js 15 + React 19 + TypeScript + Firebase (Auth, Firestore, S
 | Document Chunker | `lib/ml/chunker.ts` | Overlapping sentence/word chunker for hybrid RAG (`lib/ml/chunker.test.ts`) |
 | K-Means++, Elbow Curve & PCA 2D | `lib/ml/kmeans-pca.ts` | K-Means++ init, WCSS elbow curve, dual-Gram power-iteration PCA (`lib/ml/insights.test.ts`) |
 | Latent Dirichlet Allocation (LDA) | `lib/ml/lda.ts` | Collapsed Gibbs Sampling topic discovery (`lib/ml/insights.test.ts`) |
+| Template Auto-Fill from Programme Files | `lib/ml/template-autofill.ts` | Key-value line extraction + stemmed token-overlap field matching, role patterns (dates, counts, durations, academic year), NER cue-sentence search and TextRank draft narrative (`lib/ml/autofill.test.ts`) |
 | Lexicon Sentiment Analyzer | `lib/ml/sentiment.ts` | VADER-style ~150-word lexicon, 3-word negation, intensifiers, `"but"` weighting (`lib/ml/insights.test.ts`) |
 
 ---

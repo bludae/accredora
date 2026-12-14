@@ -12,10 +12,38 @@ import {
   Loader2,
   AlertTriangle,
   Archive,
+  Paperclip,
+  Wand2,
 } from 'lucide-react';
 import { useWorkspace } from '../WorkspaceContext';
 import { uploadEvidenceFile } from '@/lib/firebase';
 import { EVIDENCE_CLASS_LABELS } from '@/lib/types';
+import type { ExtractionMethod } from '@/lib/types';
+import { suggestTemplateValues, type AutofillSuggestion } from '@/lib/ml/template-autofill';
+
+/** A supporting file for the programme (circular, brochure, attendance sheet, minutes ...). */
+interface ProgrammeFile {
+  id: string;
+  file: File;
+  fileName: string;
+  fileType: string;
+  status: 'reading' | 'ready' | 'error';
+  extractedText: string;
+  sha256?: string;
+  extractionMethod?: ExtractionMethod;
+  ocrConfidence?: number;
+  error?: string;
+}
+
+const PROGRAMME_FILE_EXTS = ['pdf', 'docx', 'xlsx', 'csv', 'txt', 'md', 'jpg', 'jpeg', 'png', 'webp'];
+const MAX_PROGRAMME_FILES = 10;
+const MAX_PROGRAMME_FILE_BYTES = 15 * 1024 * 1024;
+
+const CONFIDENCE_STYLES: Record<AutofillSuggestion['confidence'], string> = {
+  high: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  medium: 'bg-amber-50 text-amber-800 border-amber-200',
+  low: 'bg-slate-100 text-slate-700 border-slate-300',
+};
 
 interface UploadedPhoto {
   id: string;
@@ -73,6 +101,8 @@ export function TemplateGeneratorPanel() {
   );
   const [criterionId, setCriterionId] = useState<string>('');
   const [photos, setPhotos] = useState<UploadedPhoto[]>([]);
+  const [programmeFiles, setProgrammeFiles] = useState<ProgrammeFile[]>([]);
+  const [suggestions, setSuggestions] = useState<AutofillSuggestion[] | null>(null);
 
   // Side-by-side Gemini wording refinement state
   const [improvingField, setImprovingField] = useState<string | null>(null);
@@ -114,6 +144,7 @@ export function TemplateGeneratorPanel() {
     setPhotos([]);
     setGenerated(null);
     setWordingSuggestion(null);
+    setSuggestions(null); // programme files are kept; suggestions depend on the template's fields
     setError(null);
     const nextTpl = templates.find((t) => t.id === id);
     if (nextTpl?.defaultCriterionCode) {
@@ -150,6 +181,120 @@ export function TemplateGeneratorPanel() {
       ]);
     }
     e.target.value = '';
+  };
+
+  const readyProgrammeFiles = programmeFiles.filter((f) => f.status === 'ready');
+  const readingProgrammeFiles = programmeFiles.some((f) => f.status === 'reading');
+
+  const updateProgrammeFile = (id: string, patch: Partial<ProgrammeFile>) =>
+    setProgrammeFiles((prev) => prev.map((f) => (f.id === id ? { ...f, ...patch } : f)));
+
+  /** Sends each file to /api/extract (text layer, DOCX/XLSX parsing or OCR) and keeps the text. */
+  const handleProgrammeFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(e.target.files || []);
+    e.target.value = '';
+    const room = MAX_PROGRAMME_FILES - programmeFiles.length;
+    if (picked.length > room) {
+      notify('error', `You can attach up to ${MAX_PROGRAMME_FILES} programme files; extra files were skipped.`);
+    }
+    const accepted: ProgrammeFile[] = [];
+    for (const file of picked.slice(0, Math.max(0, room))) {
+      const ext = (file.name.split('.').pop() || '').toLowerCase();
+      if (!PROGRAMME_FILE_EXTS.includes(ext)) {
+        notify('error', `Skipped "${file.name}": unsupported file type.`);
+        continue;
+      }
+      if (file.size > MAX_PROGRAMME_FILE_BYTES) {
+        notify('error', `Skipped "${file.name}": larger than 15 MB.`);
+        continue;
+      }
+      accepted.push({
+        id: `pf-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        file,
+        fileName: file.name,
+        fileType: ext.toUpperCase(),
+        status: 'reading',
+        extractedText: '',
+      });
+    }
+    if (accepted.length === 0) return;
+    setProgrammeFiles((prev) => [...prev, ...accepted]);
+    setSuggestions(null);
+
+    await Promise.all(
+      accepted.map(async (pf) => {
+        try {
+          const form = new FormData();
+          form.append('file', pf.file);
+          const res = await fetch('/api/extract', { method: 'POST', body: form });
+          const data = await res.json();
+          if (!res.ok) {
+            updateProgrammeFile(pf.id, { status: 'error', error: data.error || 'Could not read this file.' });
+            return;
+          }
+          const text = typeof data.extractedText === 'string' ? data.extractedText : '';
+          updateProgrammeFile(pf.id, {
+            status: 'ready',
+            extractedText: text,
+            sha256: data.sha256,
+            extractionMethod: data.extractionMethod,
+            ocrConfidence: data.ocrConfidence,
+            error: text.trim() ? undefined : 'No readable text found (it will still be listed as an annexure).',
+          });
+        } catch (err) {
+          updateProgrammeFile(pf.id, {
+            status: 'error',
+            error: err instanceof Error ? err.message : 'Could not read this file.',
+          });
+        }
+      })
+    );
+  };
+
+  /** Runs the from-scratch auto-fill (key-value lines, NER, regex, TextRank) locally in the browser. */
+  const handleSuggestValues = () => {
+    if (!activeTemplate) return;
+    const sources = readyProgrammeFiles
+      .filter((f) => f.extractedText.trim())
+      .map((f) => ({ fileName: f.fileName, text: f.extractedText }));
+    if (sources.length === 0) {
+      setError('None of the attached files contain readable text yet. Add a circular, brochure or report notes.');
+      return;
+    }
+    setError(null);
+    const result = suggestTemplateValues(activeTemplate, sources, {
+      departments: institutionConfig.departments,
+      venues: institutionConfig.venues,
+      organisations: institutionConfig.organisations,
+    });
+    setSuggestions(result);
+    notify(
+      result.length ? 'success' : 'info',
+      result.length
+        ? `Found suggestions for ${result.length} of ${activeTemplate.fields.filter((f) => f.type !== 'photo-list').length} fields. Review them before applying.`
+        : 'No field values could be found in these files. Please fill the form manually.'
+    );
+  };
+
+  const applySuggestion = (s: AutofillSuggestion) => {
+    setValues((prev) => ({ ...prev, [s.fieldName]: s.value }));
+    if (s.fieldName === 'department' && institutionConfig.departments.includes(s.value)) {
+      setDepartment(s.value);
+    }
+    setSuggestions((prev) => (prev ? prev.filter((x) => x.fieldName !== s.fieldName) : prev));
+  };
+
+  /** Applies suggestions only to fields that are still empty, so typed text is never overwritten. */
+  const applySuggestionsToEmptyFields = () => {
+    if (!suggestions) return;
+    const toApply = suggestions.filter((s) => !(values[s.fieldName] || '').trim());
+    toApply.forEach(applySuggestion);
+    notify(
+      'success',
+      toApply.length
+        ? `Filled ${toApply.length} empty field(s). Please check every value before generating.`
+        : 'All suggested fields already have text; use Apply on a single field to replace it.'
+    );
   };
 
   const handleImproveWording = async (fieldName: string, fieldLabel: string) => {
@@ -213,6 +358,7 @@ export function TemplateGeneratorPanel() {
           values,
           department,
           criterionCode: resolvedCriterion?.code || activeTemplate.defaultCriterionCode || 'C1.1',
+          annexures: readyProgrammeFiles.map((f) => ({ fileName: f.fileName, fileType: f.fileType })),
           photos: photos.map((p) => ({
             name: p.name,
             dataUrl: p.dataUrl,
@@ -291,9 +437,54 @@ export function TemplateGeneratorPanel() {
       });
 
       if (saved) {
+        // File each programme file as its own evidence item, linked to this report, so reviewers
+        // can open the original circular / attendance sheet behind every annexure.
+        let filed = 0;
+        for (const [index, pf] of readyProgrammeFiles.entries()) {
+          try {
+            const uploadedAnnexure = await uploadEvidenceFile(
+              pf.file,
+              pf.fileName,
+              `ev-ann-${Date.now().toString(36)}-${index}`,
+              cloudConnected
+            );
+            const annexure = await addEvidence({
+              title: `Annexure ${index + 1}: ${pf.fileName} (${saved.title})`.slice(0, 240),
+              fileName: pf.fileName,
+              fileType: pf.fileType,
+              fileSizeBytes: pf.file.size,
+              department,
+              summary:
+                pf.extractedText.trim().slice(0, 420) ||
+                `Supporting document for "${saved.title}".`,
+              criterionIds: resolvedCriterion ? [resolvedCriterion.id] : [],
+              tags: ['annexure', department, 'template-generated'],
+              aiConfidence: 0,
+              aiRationale: `Supporting file attached by staff to the template-generated report "${saved.title}". Not classified separately.`,
+              aiGaps: [],
+              storagePath: uploadedAnnexure.storagePath,
+              downloadUrl: uploadedAnnexure.downloadUrl,
+              sha256: uploadedAnnexure.sha256,
+              extractedText: pf.extractedText,
+              extractionMethod: pf.extractionMethod,
+              ocrConfidence: pf.ocrConfidence,
+              linkedEvidenceId: saved.id,
+            });
+            if (annexure) filed++;
+          } catch (annexureErr) {
+            notify(
+              'error',
+              `Report saved, but annexure "${pf.fileName}" could not be filed: ${
+                annexureErr instanceof Error ? annexureErr.message : 'unknown error'
+              }`
+            );
+          }
+        }
         notify(
           'success',
-          `Saved "${saved.title}" to the Evidence Repository as Pending verification.`
+          `Saved "${saved.title}" to the Evidence Repository as Pending verification${
+            filed ? ` with ${filed} linked annexure(s)` : ''
+          }.`
         );
       }
     } catch (err) {
@@ -383,6 +574,150 @@ export function TemplateGeneratorPanel() {
         ) : null}
 
         <form onSubmit={handleGenerateFiles} className="space-y-4">
+          {/* Step 1: Programme files -> suggested field values (local NLP, no Gemini) */}
+          <div className="border border-slate-200 rounded-lg p-4 space-y-3 bg-slate-50/60">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-slate-900">
+                  Step 1 (optional): Add the programme&apos;s files
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5 max-w-xl">
+                  Circular, brochure, attendance sheet, minutes or rough notes. ACCREDORA reads them
+                  and suggests values for the form below. Suggestions are made on this device and
+                  are never applied without your review. The files are listed in the report as annexures.
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer shrink-0">
+                <Paperclip className="w-3.5 h-3.5" />
+                <span>Add files</span>
+                <input
+                  type="file"
+                  multiple
+                  accept={PROGRAMME_FILE_EXTS.map((x) => `.${x}`).join(',')}
+                  onChange={handleProgrammeFileSelect}
+                  className="sr-only"
+                />
+              </label>
+            </div>
+
+            {programmeFiles.length > 0 ? (
+              <ul className="space-y-1.5">
+                {programmeFiles.map((pf, i) => (
+                  <li
+                    key={pf.id}
+                    className="flex items-center gap-2 text-xs bg-white border border-slate-200 rounded-md px-2.5 py-1.5"
+                  >
+                    <span className="font-mono text-[11px] text-slate-400 shrink-0">A{i + 1}</span>
+                    <span className="truncate text-slate-800 flex-1" title={pf.fileName}>
+                      {pf.fileName}
+                    </span>
+                    {pf.status === 'reading' ? (
+                      <span className="inline-flex items-center gap-1 text-slate-500 shrink-0">
+                        <Loader2 className="w-3 h-3 animate-spin" /> Reading…
+                      </span>
+                    ) : pf.status === 'error' ? (
+                      <span className="text-red-700 shrink-0 truncate max-w-[45%]" title={pf.error}>
+                        {pf.error}
+                      </span>
+                    ) : (
+                      <span className="text-slate-500 shrink-0" title={pf.error}>
+                        {pf.extractedText.trim()
+                          ? `${pf.extractionMethod === 'ocr' ? 'OCR' : 'Text'} · ${pf.extractedText.length.toLocaleString()} chars`
+                          : 'No text'}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={`Remove ${pf.fileName}`}
+                      onClick={() => {
+                        setProgrammeFiles((prev) => prev.filter((x) => x.id !== pf.id));
+                        setSuggestions(null);
+                      }}
+                      className="p-0.5 text-slate-400 hover:text-red-700 shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+
+            {programmeFiles.length > 0 ? (
+              <button
+                type="button"
+                onClick={handleSuggestValues}
+                disabled={readingProgrammeFiles || readyProgrammeFiles.length === 0}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-50"
+              >
+                <Wand2 className="w-3.5 h-3.5" />
+                <span>{readingProgrammeFiles ? 'Reading files…' : 'Suggest values from these files'}</span>
+              </button>
+            ) : null}
+
+            {suggestions && suggestions.length > 0 ? (
+              <div className="border border-slate-200 bg-white rounded-md">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-slate-200">
+                  <p className="text-xs font-semibold text-slate-900">
+                    Suggested values ({suggestions.length}): check each one
+                  </p>
+                  <button
+                    type="button"
+                    onClick={applySuggestionsToEmptyFields}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-white bg-emerald-700 rounded hover:bg-emerald-800"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Fill empty fields</span>
+                  </button>
+                </div>
+                <ul className="divide-y divide-slate-100">
+                  {suggestions.map((s) => {
+                    const current = (values[s.fieldName] || '').trim();
+                    return (
+                      <li key={s.fieldName} className="px-3 py-2 flex items-start gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] font-semibold text-slate-700">{s.fieldLabel}</span>
+                            <span
+                              className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${CONFIDENCE_STYLES[s.confidence]}`}
+                            >
+                              {s.confidence} confidence
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-900 mt-0.5 whitespace-pre-wrap line-clamp-4">{s.value}</p>
+                          <p className="text-[10px] text-slate-500 mt-0.5">
+                            {s.method} · {s.sourceFile}
+                            {current ? ' · field already has text' : ''}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => applySuggestion(s)}
+                            className="px-2 py-1 text-[11px] font-medium text-slate-800 bg-white border border-slate-300 rounded hover:bg-slate-100"
+                          >
+                            {current ? 'Replace' : 'Apply'}
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Dismiss suggestion for ${s.fieldLabel}`}
+                            onClick={() =>
+                              setSuggestions((prev) =>
+                                prev ? prev.filter((x) => x.fieldName !== s.fieldName) : prev
+                              )
+                            }
+                            className="p-1 text-slate-400 hover:text-slate-700"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+
           {/* Core Department & NAAC Criterion Selectors */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>

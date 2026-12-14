@@ -92,10 +92,17 @@ async function extractPdfText(buffer: Buffer): Promise<string> {
     for (let p = 1; p <= maxPages; p++) {
       const page = await pdf.getPage(p);
       const content = await page.getTextContent();
-      const strings = content.items
-        .map((item) => ('str' in item && typeof item.str === 'string' ? item.str : ''))
-        .filter(Boolean);
-      pages.push(strings.join(' '));
+      // Keep the PDF's own line breaks (pdf.js marks them with hasEOL) so "Venue: ..." style
+      // lines stay separate for the NER and template auto-fill, instead of one long run of text.
+      let pageText = '';
+      for (const item of content.items) {
+        if (!('str' in item) || typeof item.str !== 'string') continue;
+        if (item.str) {
+          pageText += pageText && !pageText.endsWith('\n') ? ` ${item.str}` : item.str;
+        }
+        if ('hasEOL' in item && item.hasEOL && !pageText.endsWith('\n')) pageText += '\n';
+      }
+      pages.push(pageText.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim());
     }
     return pages.join('\n').trim();
   } catch (err) {
