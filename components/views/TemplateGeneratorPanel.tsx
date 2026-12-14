@@ -576,10 +576,10 @@ export function TemplateGeneratorPanel() {
       <aside className="lg:col-span-4 card overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-200">
           <h2 className="text-sm font-semibold text-slate-900">
-            Don Bosco NAAC Templates ({templates.length})
+            1. Choose a report type ({templates.length})
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Standardized institutional formats for DOCX &amp; PDF export
+            Each one follows the college&apos;s NAAC format
           </p>
         </div>
         <ul className="divide-y divide-slate-200">
@@ -623,8 +623,8 @@ export function TemplateGeneratorPanel() {
               <h2 className="text-base font-semibold text-slate-900">{activeTemplate.name}</h2>
               <p className="text-xs text-slate-500 mt-0.5">{activeTemplate.headerTitle}</p>
             </div>
-            <span className="font-mono text-xs text-slate-600">
-              Class: {EVIDENCE_CLASS_LABELS[activeTemplate.defaultDocumentClass]}
+            <span className="text-xs text-slate-500">
+              Saved as: {EVIDENCE_CLASS_LABELS[activeTemplate.defaultDocumentClass]}
             </span>
           </div>
         </div>
@@ -645,7 +645,7 @@ export function TemplateGeneratorPanel() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-slate-900">
-                  Step 1 (optional): Add the programme&apos;s files
+                  2. Add the programme&apos;s files (optional, saves typing)
                 </p>
                 <p className="text-[11px] text-slate-500 mt-0.5 max-w-xl">
                   Circular, poster, brochure, attendance sheet, minutes or rough notes. ACCREDORA
@@ -851,7 +851,7 @@ export function TemplateGeneratorPanel() {
                 htmlFor="tpl-criterion"
                 className="block text-xs font-medium text-slate-700 mb-1"
               >
-                Target NAAC Indicator (Suggestion)
+                NAAC indicator
               </label>
               <select
                 id="tpl-criterion"
@@ -1007,10 +1007,10 @@ export function TemplateGeneratorPanel() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-semibold text-slate-900">
-                  Photographic Evidence {hasPhotoField ? '(Template Section)' : '(Optional Attachment)'}
+                  Photos {hasPhotoField ? '' : '(optional)'}
                 </p>
                 <p className="text-[11px] text-slate-500">
-                  Upload up to 6 JPG/PNG event photos with captions to embed directly inside the generated DOCX and PDF.
+                  Add up to 6 JPG/PNG photos with captions; they are placed inside the Word and PDF report.
                 </p>
               </div>
               <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer">

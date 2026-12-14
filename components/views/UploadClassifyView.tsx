@@ -490,7 +490,7 @@ export function UploadClassifyView() {
           {/* Drag-and-Drop Zone */}
           <div>
             <span className="block text-xs font-semibold text-slate-900 mb-2">
-              1. Attach Evidence File
+              1. Choose a file
             </span>
             <div
               onDragOver={(e) => {
@@ -766,7 +766,7 @@ export function UploadClassifyView() {
           {/* Criterion Mapping Selection */}
           <div className="pt-2 border-t border-slate-200">
             <span className="block text-xs font-semibold text-slate-900 mb-2">
-              2. Map to Accreditation Criteria ({selectedCriterionIds.length} selected)
+              2. Check the NAAC criterion ({selectedCriterionIds.length} selected)
             </span>
             <div className="max-h-52 overflow-y-auto border border-slate-200 rounded-md divide-y divide-slate-200">
               {activeCriteria.map((c) => {
@@ -806,7 +806,7 @@ export function UploadClassifyView() {
               disabled={saving}
               className="px-5 py-2.5 text-sm font-medium btn-primary rounded-md disabled:opacity-50 whitespace-nowrap"
             >
-              {saving ? 'Saving Artifact...' : 'Save Evidence to Repository'}
+              {saving ? 'Saving…' : 'Save to Evidence Library'}
             </button>
           </div>
         </form>

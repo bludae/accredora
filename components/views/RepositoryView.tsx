@@ -29,7 +29,6 @@ export function RepositoryView() {
     criteria,
     can,
     currentUser,
-    setActiveSection,
     reviewEvidence,
     updateEvidenceMetadata,
     deleteEvidence,
@@ -128,15 +127,6 @@ export function RepositoryView() {
       <SectionHeader
         title="Evidence Library"
         description="Every uploaded file with its NAAC criterion and status. Open a file to see its details or change its status."
-        action={
-          <button
-            type="button"
-            onClick={() => setActiveSection('completeness')}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-900 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors transition-colors whitespace-nowrap"
-          >
-            <span>View Completeness Matrix</span>
-          </button>
-        }
       />
 
       {/* Search & Filter Toolbar */}
@@ -155,7 +145,7 @@ export function RepositoryView() {
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by title, filename, criterion code (e.g. CR-1.1), department, or tag..."
+              placeholder="Search by title, file name, criterion (e.g. 3.1), department or tag…"
               className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600"
             />
           </div>
@@ -170,7 +160,7 @@ export function RepositoryView() {
               onChange={(e) => setStandardFilter(e.target.value)}
               className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-600"
             >
-              <option value="all">All Standards</option>
+              <option value="all">All criteria</option>
               {standards.map(([id, title]) => (
                 <option key={id} value={id}>
                   {title}
@@ -226,12 +216,12 @@ export function RepositoryView() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
-                  <th className="py-3 px-5">Artifact & File</th>
-                  <th className="py-3 px-4">Mapped Criteria</th>
+                  <th className="py-3 px-5">File</th>
+                  <th className="py-3 px-4">Criterion</th>
                   <th className="py-3 px-4">Department</th>
-                  <th className="py-3 px-4 text-right">AI Match</th>
+                  <th className="py-3 px-4 text-right">AI confidence</th>
                   <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-5 text-right">Inspect</th>
+                  <th className="py-3 px-5 text-right"><span className="sr-only">Open</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 text-sm">

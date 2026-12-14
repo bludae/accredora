@@ -139,44 +139,12 @@ export function SubmissionPrepView() {
     [evidence]
   );
 
-  const unacknowledgedAnomalies = useMemo(
-    () =>
-      evidence.filter(
-        (e) =>
-          e.status !== 'archived' &&
-          e.qualityFlags?.isAnomaly &&
-          !e.qualityFlags?.anomalyAcknowledged
-      ),
-    [evidence]
+  // The checks themselves (duplicates, anomalies, review queue, ...) are defined once, in
+  // computeSubmissionReadiness; failing checks are listed first.
+  const combinedAuditChecks = useMemo(
+    () => [...readiness.auditChecks].sort((x, y) => Number(x.passed) - Number(y.passed)),
+    [readiness.auditChecks]
   );
-
-  const combinedAuditChecks = useMemo(() => {
-    const extraChecks = [
-      {
-        id: 'dup-check',
-        label: 'No Unresolved or Confirmed Duplicate Files',
-        category: 'Quality',
-        passed: unresolvedDuplicates.length === 0,
-        severity: 'warning' as const,
-        detail:
-          unresolvedDuplicates.length === 0
-            ? 'Zero unresolved duplicates detected across active evidence.'
-            : `${unresolvedDuplicates.length} duplicate item(s) flagged — these are excluded automatically from generated NAAC ZIP packages.`,
-      },
-      {
-        id: 'anomaly-check',
-        label: 'ML Metadata & EXIF Date Anomalies Reviewed',
-        category: 'Quality',
-        passed: unacknowledgedAnomalies.length === 0,
-        severity: 'warning' as const,
-        detail:
-          unacknowledgedAnomalies.length === 0
-            ? 'All Isolation Forest and EXIF date checks are clear or acknowledged.'
-            : `${unacknowledgedAnomalies.length} artifact(s) have unacknowledged anomaly warnings (review in Repository or Review Queue).`,
-      },
-    ];
-    return [...readiness.auditChecks, ...extraChecks];
-  }, [readiness.auditChecks, unresolvedDuplicates.length, unacknowledgedAnomalies.length]);
 
   const blockersCount = combinedAuditChecks.filter(
     (c) => !c.passed && c.severity === 'blocker'
@@ -317,41 +285,41 @@ export function SubmissionPrepView() {
             className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-900 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors whitespace-nowrap"
           >
             <Download className="w-4 h-4" />
-            <span>Export Manifest JSON</span>
+            <span>Download file list (JSON)</span>
           </button>
         }
       />
 
       {/* Mandatory Scope & Governance Notice */}
       <div className="bg-brand-50/80 border border-brand-200 rounded-lg px-5 py-3.5 text-xs text-slate-800 leading-relaxed">
-        <strong className="font-semibold text-slate-900">Scope Notice:</strong> ACCREDORA prepares and organises institutional evidence only for Don Bosco College, Mampetta. It never certifies evidence or submits it directly to NAAC; IQAC coordinators must review and upload finalized packages manually through the official NAAC portal.
+        <strong className="font-semibold text-slate-900">Note:</strong> ACCREDORA only prepares the package. It does not submit anything to NAAC; the IQAC uploads the final files on the official NAAC portal.
       </div>
 
       {/* Dossier Status & Readiness Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <MetricTile
-          label="Package Readiness"
+          label="Overall readiness"
           value={`${readiness.readinessScore}%`}
-          detail="Combined evidence, narrative, and checklist score"
+          detail="Evidence, written sections and checklist together"
           accent={readiness.readinessScore >= 80 ? 'emerald' : 'amber'}
         />
         <MetricTile
-          label="Verified Repository Files"
+          label="Verified files"
           value={verifiedEvidence.length}
-          detail={`${unresolvedDuplicates.length} unresolved duplicate(s) excluded from ZIP`}
+          detail={`${unresolvedDuplicates.length} duplicate(s) will be left out of the ZIP`}
         />
         <MetricTile
-          label="Sign-Off Checklist"
+          label="Checklist done"
           value={`${submission.checklistCompleted.length}/${SIGN_OFF_ITEMS.length}`}
-          detail="Institutional governance attestations completed"
+          detail="Sign-off items ticked by the IQAC"
         />
         <MetricTile
-          label="Blocking Audit Issues"
+          label="Blockers"
           value={blockersCount}
           detail={
             blockersCount === 0
-              ? 'Clear for administrative freeze & ZIP export'
-              : 'Resolve blockers before final NAAC portal upload'
+              ? 'Nothing stops the final package'
+              : 'Fix these before filing (see below)'
           }
           accent={blockersCount > 0 ? 'red' : 'emerald'}
         />
@@ -363,10 +331,10 @@ export function SubmissionPrepView() {
           <div>
             <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
               <FolderArchive className="w-4 h-4 text-slate-700" />
-              <span>NAAC Evidence Package Builder (ZIP + PDF Index + Excel Checklist)</span>
+              <span>Download the NAAC package</span>
             </h2>
             <p className="text-xs text-slate-500 mt-1">
-              Packages verified evidence into criterion folders with a PDF index, a 3-sheet Excel checklist, and automatic exclusion of unresolved or confirmed duplicates.
+              One ZIP with a folder per criterion, a PDF index and an Excel checklist. Only verified files are included, and duplicates are left out.
             </p>
           </div>
           <button
@@ -394,11 +362,15 @@ export function SubmissionPrepView() {
           </div>
         ) : null}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
+        <details className="group/opts">
+          <summary className="text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer select-none">
+            Package options (which criteria, file names)
+          </summary>
+        <div className="mt-3 grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
           {/* Scope Selector */}
           <div className="lg:col-span-3">
             <label htmlFor="pkg-scope-type" className="block text-xs font-medium text-slate-700 mb-1">
-              Package Scope
+              Criteria to include
             </label>
             <select
               id="pkg-scope-type"
@@ -448,7 +420,7 @@ export function SubmissionPrepView() {
           <div className={scopeType === 'all' ? 'lg:col-span-9' : 'lg:col-span-5'}>
             <div className="flex items-center justify-between gap-2 mb-1">
               <label htmlFor="pkg-filename-pattern" className="block text-xs font-medium text-slate-700">
-                File Naming Pattern (Tokens: {'{criterion}'}, {'{type}'}, {'{date}'}, {'{dept}'}, {'{title}'})
+                File names inside the ZIP (you can use {'{criterion}'}, {'{type}'}, {'{date}'}, {'{dept}'}, {'{title}'})
               </label>
               {can('lock_submission') ? (
                 <button
@@ -474,6 +446,7 @@ export function SubmissionPrepView() {
             </p>
           </div>
         </div>
+        </details>
 
         {lastPackageReport ? (
           <div className="bg-emerald-50/70 border border-emerald-200 rounded-md px-4 py-3 text-xs text-emerald-950 flex flex-wrap items-center justify-between gap-2">
@@ -493,7 +466,7 @@ export function SubmissionPrepView() {
       {/* Governance Filing Lifecycle Bar */}
       <section className="card p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1.5">
-          <div className="text-xs text-slate-500">Current Institutional Preparation State</div>
+          <div className="text-xs text-slate-500">Package status</div>
           <SubmissionStatusLabel status={submission.status} />
           <div className="w-64 pt-1">
             <ProgressBar
@@ -547,13 +520,16 @@ export function SubmissionPrepView() {
         {/* Left: Automated Compliance Audit Checks */}
         <section className="lg:col-span-6 card p-6">
           <h2 className="text-base font-semibold text-slate-900">
-            Automated Pre-Submission Audit
+            Problems to fix first
           </h2>
           <p className="text-xs text-slate-500 mt-0.5 mb-4">
-            Live validation rules checking missing evidence, pending files, duplicates, and metadata anomalies
+            Automatic checks for missing evidence, files waiting for review, duplicates and odd dates. Blockers must be fixed before filing.
           </p>
           <ul className="divide-y divide-slate-200">
-            {combinedAuditChecks.map((check) => (
+            {combinedAuditChecks.filter((c) => !c.passed).length === 0 ? (
+              <li className="py-3.5 first:pt-1 text-sm text-emerald-700">Every check passed.</li>
+            ) : null}
+            {combinedAuditChecks.filter((c) => !c.passed).map((check) => (
               <li key={check.id} className="py-3.5 first:pt-1 last:pb-0 flex items-start gap-3">
                 {check.passed ? (
                   <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
@@ -585,12 +561,32 @@ export function SubmissionPrepView() {
               </li>
             ))}
           </ul>
+          {combinedAuditChecks.some((c) => c.passed) ? (
+            <details className="mt-4 pt-3 border-t border-slate-200">
+              <summary className="text-xs font-medium text-emerald-700 cursor-pointer select-none">
+                {combinedAuditChecks.filter((c) => c.passed).length} checks passed
+              </summary>
+              <ul className="mt-2 space-y-2">
+                {combinedAuditChecks
+                  .filter((c) => c.passed)
+                  .map((check) => (
+                    <li key={check.id} className="flex items-start gap-2 text-xs">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" />
+                      <span>
+                        <span className="font-medium text-slate-900">{check.label}</span>
+                        <span className="text-slate-500"> · {check.detail}</span>
+                      </span>
+                    </li>
+                  ))}
+              </ul>
+            </details>
+          ) : null}
         </section>
 
         {/* Right: Governance Sign-Off Checklist */}
         <section className="lg:col-span-6 card p-6">
           <h2 className="text-base font-semibold text-slate-900">
-            Institutional Governance Sign-Off Checklist
+            Sign-off checklist
           </h2>
           <p className="text-xs text-slate-500 mt-0.5 mb-4">
             Attestations recorded in the immutable audit log upon completion
@@ -636,10 +632,10 @@ export function SubmissionPrepView() {
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Verified Evidence Dossier Manifest
+              Files in the package
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Verified repository records eligible for NAAC ZIP export (unresolved duplicates are skipped automatically)
+              Verified files that go into the ZIP. Untick a file to leave it out; duplicates are left out automatically.
             </p>
           </div>
           <span className="font-mono text-xs text-slate-600 tabular-nums">
@@ -647,12 +643,16 @@ export function SubmissionPrepView() {
           </span>
         </div>
 
-        <div className="overflow-x-auto">
+        <details className="group/manifest">
+          <summary className="px-6 py-3 text-xs font-medium text-brand-700 hover:text-brand-900 cursor-pointer select-none">
+            Show the {verifiedEvidence.length} verified files
+          </summary>
+        <div className="overflow-x-auto border-t border-slate-200">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
                 <th className="py-2.5 px-6 w-12">Include</th>
-                <th className="py-2.5 px-4">Verified Artifact</th>
+                <th className="py-2.5 px-4">File</th>
                 <th className="py-2.5 px-4">Department</th>
                 <th className="py-2.5 px-4 text-right">Size</th>
                 <th className="py-2.5 px-6">Verified By</th>
@@ -700,6 +700,7 @@ export function SubmissionPrepView() {
             </tbody>
           </table>
         </div>
+        </details>
       </section>
     </div>
   );
