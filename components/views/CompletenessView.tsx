@@ -178,7 +178,7 @@ export function CompletenessView() {
                 <div className="flex items-baseline justify-between gap-2 text-xs mb-1.5">
                   <span className="font-medium text-slate-900 truncate">
                     <span className="font-mono">{std.standardId}</span> ·{' '}
-                    {std.standardTitle.replace(/^Standard \d+:\s*/, '')}
+                    {std.standardTitle.replace(/^(Criterion|Standard)\s+\d+:\s*/i, '')}
                   </span>
                   <span className="font-mono tabular-nums text-slate-700 shrink-0">
                     {std.percentage}% ({std.verifiedArtifacts}/{std.requiredArtifacts})

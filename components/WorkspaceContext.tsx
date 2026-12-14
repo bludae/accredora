@@ -32,27 +32,37 @@ import {
   testConnection,
 } from '@/lib/firebase';
 import {
+  DEFAULT_INSTITUTION_CONFIG,
   SEED_AUDIT_LOGS,
   SEED_CRITERIA,
   SEED_EVIDENCE,
   SEED_GENERATED_DOCS,
   SEED_SUBMISSION,
+  SEED_TEMPLATES,
   SEED_USERS,
 } from '@/lib/seed-data';
-import { hasPermission, sanitizeId } from '@/lib/accreditation';
+import { hasPermission, sanitizeId, type ParsedCriterionRow } from '@/lib/accreditation';
 import type {
   AccreditationCriterion,
   AuditLogEntry,
   AuditResourceType,
+  CriterionMatchSuggestion,
   DocumentType,
   EvidenceArtifact,
+  EvidenceDocumentClass,
   EvidenceStatus,
+  EvidenceTemplate,
+  ExtractedEntities,
+  ExtractionMethod,
   GeneratedDocStatus,
   GeneratedNarrative,
+  InstitutionConfig,
   NavSection,
   PermissionAction,
+  QualityFlags,
   SubmissionPackage,
   SubmissionStatus,
+  TrainingSample,
   UserProfile,
   UserRole,
 } from '@/lib/types';
@@ -69,6 +79,43 @@ export interface NotificationBanner {
   id: string;
   tone: 'success' | 'error' | 'info';
   message: string;
+}
+
+export interface AddEvidenceInput {
+  title: string;
+  fileName: string;
+  fileType: string;
+  fileSizeBytes: number;
+  department: string;
+  summary: string;
+  criterionIds: string[];
+  tags: string[];
+  aiConfidence: number;
+  aiRationale: string;
+  aiGaps: string[];
+  // Extended Phase 2–10 optional metadata
+  isConfidential?: boolean;
+  storagePath?: string;
+  downloadUrl?: string;
+  sha256?: string;
+  extractedText?: string;
+  extractionMethod?: ExtractionMethod;
+  ocrConfidence?: number;
+  exifDate?: string;
+  dHash?: string;
+  documentClass?: EvidenceDocumentClass;
+  modelUsed?: string;
+  llmFallback?: boolean;
+  topContributingWords?: Array<{ word: string; weight: number }>;
+  entities?: ExtractedEntities;
+  keywords?: { rake: string[]; textRank: string[] };
+  criterionSuggestions?: CriterionMatchSuggestion[];
+  secondOpinionAgreement?: 'agree' | 'disagree' | 'unavailable';
+  secondOpinionCriterionIds?: string[];
+  qualityFlags?: QualityFlags;
+  photoType?: string;
+  photoCaption?: string;
+  linkedEvidenceId?: string;
 }
 
 interface WorkspaceContextValue {
@@ -94,6 +141,9 @@ interface WorkspaceContextValue {
   generatedDocs: GeneratedNarrative[];
   submission: SubmissionPackage;
   auditLogs: AuditLogEntry[];
+  templates: EvidenceTemplate[];
+  trainingSamples: TrainingSample[];
+  institutionConfig: InstitutionConfig;
   loadingData: boolean;
 
   // Notifications
@@ -102,23 +152,33 @@ interface WorkspaceContextValue {
   dismissNotification: () => void;
 
   // Mutations (all wired end-to-end + real-time audit logging)
-  addEvidence: (input: {
-    title: string;
-    fileName: string;
-    fileType: string;
-    fileSizeBytes: number;
-    department: string;
-    summary: string;
-    criterionIds: string[];
-    tags: string[];
-    aiConfidence: number;
-    aiRationale: string;
-    aiGaps: string[];
-  }) => Promise<EvidenceArtifact | null>;
+  addEvidence: (input: AddEvidenceInput) => Promise<EvidenceArtifact | null>;
   reviewEvidence: (
     evidenceId: string,
     status: EvidenceStatus,
     reviewNote: string
+  ) => Promise<void>;
+  updateEvidenceMetadata: (
+    evidenceId: string,
+    updates: Partial<
+      Pick<
+        EvidenceArtifact,
+        | 'documentClass'
+        | 'criterionIds'
+        | 'qualityFlags'
+        | 'linkedEvidenceId'
+        | 'photoType'
+        | 'photoCaption'
+        | 'isConfidential'
+      >
+    >,
+    auditSummary?: string
+  ) => Promise<void>;
+  correctEvidenceClassification: (
+    evidenceId: string,
+    newClass: EvidenceDocumentClass,
+    newCriterionIds: string[],
+    note: string
   ) => Promise<void>;
   deleteEvidence: (evidenceId: string) => Promise<void>;
   addCriterion: (input: {
@@ -132,17 +192,29 @@ interface WorkspaceContextValue {
     assigneeName: string;
     requiredCount: number;
     dueDate: string;
+    keywordHints?: string[];
+    isPlaceholder?: boolean;
   }) => Promise<AccreditationCriterion | null>;
   updateCriterion: (
     criterionId: string,
     updates: Partial<
       Pick<
         AccreditationCriterion,
-        'title' | 'description' | 'department' | 'assigneeId' | 'assigneeName' | 'requiredCount' | 'dueDate' | 'status'
+        | 'title'
+        | 'description'
+        | 'department'
+        | 'assigneeId'
+        | 'assigneeName'
+        | 'requiredCount'
+        | 'dueDate'
+        | 'status'
+        | 'keywordHints'
+        | 'isPlaceholder'
       >
     >
   ) => Promise<void>;
   deleteCriterion: (criterionId: string) => Promise<void>;
+  importCriteriaCsv: (rows: ParsedCriterionRow[], replaceExisting: boolean) => Promise<number>;
   saveGeneratedDoc: (input: {
     title: string;
     documentType: DocumentType;
@@ -151,6 +223,9 @@ interface WorkspaceContextValue {
     citedEvidenceIds: string[];
   }) => Promise<GeneratedNarrative | null>;
   updateGeneratedDocStatus: (docId: string, status: GeneratedDocStatus) => Promise<void>;
+  saveTemplate: (template: EvidenceTemplate) => Promise<void>;
+  deleteTemplate: (templateId: string) => Promise<void>;
+  updateInstitutionConfig: (updates: Partial<InstitutionConfig>, auditSummary?: string) => Promise<void>;
   toggleSubmissionChecklist: (itemKey: string) => Promise<void>;
   toggleSubmissionDocument: (evidenceId: string) => Promise<void>;
   updateSubmissionStatus: (status: SubmissionStatus, readinessScore: number) => Promise<void>;
@@ -165,19 +240,32 @@ interface WorkspaceContextValue {
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
+function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [cloudConnected, setCloudConnected] = useState(false);
   const [loadingData, setLoadingData] = useState(false);
 
-  // Domain state (initialized with deterministic institutional dataset for immediate workspace access)
+  // Domain state (initialized with Don Bosco College, Mampetta NAAC demo dataset)
   const [users, setUsers] = useState<UserProfile[]>(SEED_USERS);
   const [criteria, setCriteria] = useState<AccreditationCriterion[]>(SEED_CRITERIA);
   const [evidence, setEvidence] = useState<EvidenceArtifact[]>(SEED_EVIDENCE);
   const [generatedDocs, setGeneratedDocs] = useState<GeneratedNarrative[]>(SEED_GENERATED_DOCS);
   const [submission, setSubmission] = useState<SubmissionPackage>(SEED_SUBMISSION);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(SEED_AUDIT_LOGS);
+  const [templates, setTemplates] = useState<EvidenceTemplate[]>(SEED_TEMPLATES);
+  const [trainingSamples, setTrainingSamples] = useState<TrainingSample[]>([]);
+  const [institutionConfig, setInstitutionConfig] = useState<InstitutionConfig>(
+    DEFAULT_INSTITUTION_CONFIG
+  );
 
   const [demoPersonaId, setDemoPersonaId] = useState<string>('user-admin-1');
   const [activeSection, setActiveSection] = useState<NavSection>('admin-dashboard');
@@ -218,7 +306,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
       setLoadingData(true);
       try {
-        // Ensure public profile and isolated PII private record exist
         const userRef = doc(db, 'users', fbUser.uid);
         const userSnap = await getDoc(userRef);
         const isBootstrappedAdmin =
@@ -228,11 +315,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           const initialRole: UserRole = isBootstrappedAdmin ? 'admin' : 'staff';
           await setDoc(userRef, {
             uid: fbUser.uid,
-            displayName: (fbUser.displayName || 'Accreditation Member').slice(0, 120),
-            department: isBootstrappedAdmin
-              ? 'Office of Accreditation & Compliance'
-              : 'Academic Affairs',
-            title: isBootstrappedAdmin ? 'Accreditation Administrator' : 'Department Coordinator',
+            displayName: (fbUser.displayName || 'IQAC Member').slice(0, 120),
+            department: isBootstrappedAdmin ? 'IQAC' : 'Computer Applications',
+            title: isBootstrappedAdmin ? 'IQAC Coordinator (Admin)' : 'Department NAAC Coordinator',
             role: initialRole,
             visibility: 'institution',
             createdAt: serverTimestamp(),
@@ -248,7 +333,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        // If bootstrapped admin and criteria collection is empty, seed initial institutional dataset
         if (isBootstrappedAdmin) {
           const existingCriteria = await getDocs(
             query(collection(db, 'criteria'), where('visibility', '==', 'institution'))
@@ -328,12 +412,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
             });
             batch.set(doc(db, 'auditLogs', `log-init-${Date.now()}`), {
               actorId: fbUser.uid,
-              actorName: (fbUser.displayName || 'Administrator').slice(0, 120),
+              actorName: (fbUser.displayName || 'IQAC Administrator').slice(0, 120),
               actorRole: 'admin',
               action: 'WORKSPACE_INITIALIZED',
               resourceType: 'system',
               resourceId: SEED_SUBMISSION.id,
-              summary: 'Provisioned institutional accreditation workspace in Cloud Firestore.',
+              summary: 'Provisioned Don Bosco College, Mampetta NAAC workspace in Cloud Firestore.',
               visibility: 'institution',
               createdAt: serverTimestamp(),
             });
@@ -370,7 +454,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
               id: d.id,
               uid: String(data.uid || d.id),
               displayName: String(data.displayName || 'Member'),
-              department: String(data.department || 'Academic Affairs'),
+              department: String(data.department || 'IQAC'),
               title: String(data.title || 'Coordinator'),
               role: (data.role as UserRole) || 'staff',
               visibility: 'institution',
@@ -408,6 +492,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
               createdBy: String(data.createdBy || ''),
               createdAt: toIsoString(data.createdAt),
               updatedAt: toIsoString(data.updatedAt),
+              keywordHints: Array.isArray(data.keywordHints) ? data.keywordHints.map(String) : undefined,
+              isPlaceholder: typeof data.isPlaceholder === 'boolean' ? data.isPlaceholder : undefined,
+              placeholderNote: typeof data.placeholderNote === 'string' ? data.placeholderNote : undefined,
             };
           });
           if (list.length > 0) {
@@ -448,6 +535,22 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
               visibility: 'institution',
               createdAt: toIsoString(data.createdAt),
               updatedAt: toIsoString(data.updatedAt),
+              storagePath: typeof data.storagePath === 'string' ? data.storagePath : undefined,
+              downloadUrl: typeof data.downloadUrl === 'string' ? data.downloadUrl : undefined,
+              sha256: typeof data.sha256 === 'string' ? data.sha256 : undefined,
+              extractedText: typeof data.extractedText === 'string' ? data.extractedText : undefined,
+              extractionMethod: data.extractionMethod as ExtractionMethod | undefined,
+              ocrConfidence: typeof data.ocrConfidence === 'number' ? data.ocrConfidence : undefined,
+              exifDate: typeof data.exifDate === 'string' ? data.exifDate : undefined,
+              dHash: typeof data.dHash === 'string' ? data.dHash : undefined,
+              documentClass: data.documentClass as EvidenceDocumentClass | undefined,
+              modelUsed: typeof data.modelUsed === 'string' ? data.modelUsed : undefined,
+              llmFallback: typeof data.llmFallback === 'boolean' ? data.llmFallback : undefined,
+              isDemo: typeof data.isDemo === 'boolean' ? data.isDemo : undefined,
+              isConfidential: typeof data.isConfidential === 'boolean' ? data.isConfidential : undefined,
+              photoType: typeof data.photoType === 'string' ? data.photoType : undefined,
+              photoCaption: typeof data.photoCaption === 'string' ? data.photoCaption : undefined,
+              linkedEvidenceId: typeof data.linkedEvidenceId === 'string' ? data.linkedEvidenceId : undefined,
             };
           });
           list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -468,7 +571,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
               id: d.id,
               title: String(data.title || ''),
               documentType: (data.documentType as DocumentType) || 'self_assessment',
-              standardId: String(data.standardId || 'STD-1'),
+              standardId: String(data.standardId || 'C1'),
               contentMarkdown: String(data.contentMarkdown || ''),
               citedEvidenceIds: Array.isArray(data.citedEvidenceIds)
                 ? data.citedEvidenceIds.map(String)
@@ -567,8 +670,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         id: firebaseUser.uid,
         uid: firebaseUser.uid,
         displayName: firebaseUser.displayName || 'Authenticated Member',
-        department: isBootstrappedAdmin ? 'Office of Accreditation & Compliance' : 'Academic Affairs',
-        title: isBootstrappedAdmin ? 'Accreditation Administrator' : 'Department Coordinator',
+        department: isBootstrappedAdmin ? 'IQAC' : 'Computer Applications',
+        title: isBootstrappedAdmin ? 'IQAC Coordinator (Admin)' : 'Department NAAC Coordinator',
         role: isBootstrappedAdmin ? 'admin' : 'staff',
         visibility: 'institution',
         createdAt: new Date().toISOString(),
@@ -636,7 +739,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       const target = users.find((u) => u.id === userId);
       if (!target) return;
       setDemoPersonaId(target.id);
-      if (target.role === 'staff' && activeSection === 'admin-dashboard') {
+      if (target.role === 'staff' && (activeSection === 'admin-dashboard' || activeSection === 'model-lab' || activeSection === 'insights')) {
         setActiveSection('staff-dashboard');
       } else if (target.role === 'admin' && activeSection === 'staff-dashboard') {
         setActiveSection('admin-dashboard');
@@ -666,7 +769,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setGeneratedDocs(SEED_GENERATED_DOCS);
       setSubmission(SEED_SUBMISSION);
       setAuditLogs(SEED_AUDIT_LOGS);
-      notify('info', 'Signed out of Google. Returned to local institutional workspace.');
+      setTemplates(SEED_TEMPLATES);
+      notify('info', 'Signed out of Google. Returned to local institutional demo workspace.');
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Sign-out failed.';
       notify('error', msg);
@@ -674,19 +778,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   }, [notify]);
 
   const addEvidence = useCallback(
-    async (input: {
-      title: string;
-      fileName: string;
-      fileType: string;
-      fileSizeBytes: number;
-      department: string;
-      summary: string;
-      criterionIds: string[];
-      tags: string[];
-      aiConfidence: number;
-      aiRationale: string;
-      aiGaps: string[];
-    }) => {
+    async (input: AddEvidenceInput) => {
       if (!hasPermission(activeRole, 'upload_evidence')) {
         notify('error', 'Your role does not permit uploading evidence artifacts.');
         return null;
@@ -716,16 +808,63 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         visibility: 'institution',
         createdAt: nowIso,
         updatedAt: nowIso,
+        isDemo: false,
+        isConfidential: Boolean(input.isConfidential),
+        storagePath: input.storagePath,
+        downloadUrl: input.downloadUrl,
+        sha256: input.sha256,
+        extractedText: input.extractedText?.slice(0, 20000),
+        extractionMethod: input.extractionMethod || 'none',
+        ocrConfidence: input.ocrConfidence,
+        exifDate: input.exifDate,
+        dHash: input.dHash,
+        documentClass: input.documentClass,
+        modelUsed: input.modelUsed,
+        llmFallback: input.llmFallback,
+        topContributingWords: input.topContributingWords,
+        entities: input.entities,
+        keywords: input.keywords,
+        criterionSuggestions: input.criterionSuggestions,
+        secondOpinionAgreement: input.secondOpinionAgreement,
+        secondOpinionCriterionIds: input.secondOpinionCriterionIds,
+        qualityFlags: input.qualityFlags,
+        photoType: input.photoType,
+        photoCaption: input.photoCaption,
+        linkedEvidenceId: input.linkedEvidenceId,
       };
 
       if (firebaseUser && cloudConnected) {
         try {
-          await setDoc(doc(db, 'evidence', evId), {
-            ...newRecord,
+          const firestorePayload = stripUndefined({
+            title: newRecord.title,
+            fileName: newRecord.fileName,
+            fileType: newRecord.fileType,
+            fileSizeBytes: newRecord.fileSizeBytes,
+            department: newRecord.department,
+            summary: newRecord.summary,
+            criterionIds: newRecord.criterionIds,
+            tags: newRecord.tags,
+            aiConfidence: newRecord.aiConfidence,
+            aiRationale: newRecord.aiRationale,
+            aiGaps: newRecord.aiGaps,
+            status: newRecord.status,
+            reviewNote: newRecord.reviewNote,
+            reviewedBy: newRecord.reviewedBy,
             uploadedBy: firebaseUser.uid,
+            uploadedByName: newRecord.uploadedByName,
+            version: newRecord.version,
+            visibility: 'institution',
+            storagePath: newRecord.storagePath,
+            downloadUrl: newRecord.downloadUrl,
+            sha256: newRecord.sha256,
+            extractedText: newRecord.extractedText,
+            extractionMethod: newRecord.extractionMethod,
+            documentClass: newRecord.documentClass,
+            isConfidential: newRecord.isConfidential,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
+          await setDoc(doc(db, 'evidence', evId), firestorePayload);
         } catch (error) {
           handleFirestoreError(error, OperationType.CREATE, `evidence/${evId}`);
         }
@@ -737,7 +876,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         'EVIDENCE_UPLOADED',
         'evidence',
         evId,
-        `Uploaded ${newRecord.fileName} mapped to ${newRecord.criterionIds.length} criterion(s) (${newRecord.aiConfidence}% AI confidence).`
+        `Uploaded ${newRecord.fileName} (${newRecord.documentClass || 'untyped'}) mapped to ${newRecord.criterionIds.length} NAAC indicator(s) (${newRecord.aiConfidence}% confidence).`
       );
       notify('success', `"${newRecord.title}" saved to repository and logged in audit trail.`);
       return newRecord;
@@ -748,7 +887,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const reviewEvidence = useCallback(
     async (evidenceId: string, status: EvidenceStatus, reviewNote: string) => {
       if (!hasPermission(activeRole, 'approve_evidence')) {
-        notify('error', 'Administrator role is required to verify or reject evidence.');
+        notify('error', 'IQAC Administrator role is required to verify or reject evidence.');
         return;
       }
       const target = evidence.find((e) => e.id === evidenceId);
@@ -802,6 +941,129 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     [activeRole, cloudConnected, currentUser, evidence, firebaseUser, notify, recordAuditEvent]
   );
 
+  const updateEvidenceMetadata = useCallback(
+    async (
+      evidenceId: string,
+      updates: Partial<
+        Pick<
+          EvidenceArtifact,
+          | 'documentClass'
+          | 'criterionIds'
+          | 'qualityFlags'
+          | 'linkedEvidenceId'
+          | 'photoType'
+          | 'photoCaption'
+          | 'isConfidential'
+        >
+      >,
+      auditSummary?: string
+    ) => {
+      const target = evidence.find((e) => e.id === evidenceId);
+      if (!target) return;
+      const nowIso = new Date().toISOString();
+
+      if (firebaseUser && cloudConnected) {
+        try {
+          await updateDoc(doc(db, 'evidence', evidenceId), {
+            ...stripUndefined(updates as Record<string, unknown>),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          console.warn('Cloud metadata update fallback:', error);
+        }
+      }
+      setEvidence((prev) =>
+        prev.map((item) =>
+          item.id === evidenceId ? { ...item, ...updates, updatedAt: nowIso } : item
+        )
+      );
+
+      if (auditSummary) {
+        await recordAuditEvent('EVIDENCE_QUALITY_UPDATED', 'evidence', evidenceId, auditSummary);
+      }
+    },
+    [cloudConnected, evidence, firebaseUser, recordAuditEvent]
+  );
+
+  const correctEvidenceClassification = useCallback(
+    async (
+      evidenceId: string,
+      newClass: EvidenceDocumentClass,
+      newCriterionIds: string[],
+      note: string
+    ) => {
+      if (!hasPermission(activeRole, 'review_queue') && !hasPermission(activeRole, 'approve_evidence')) {
+        notify('error', 'Admin or Reviewer role is required to submit classification corrections.');
+        return;
+      }
+      const target = evidence.find((e) => e.id === evidenceId);
+      if (!target) return;
+      const nowIso = new Date().toISOString();
+
+      setEvidence((prev) =>
+        prev.map((item) =>
+          item.id === evidenceId
+            ? {
+                ...item,
+                documentClass: newClass,
+                criterionIds: newCriterionIds.length > 0 ? newCriterionIds : item.criterionIds,
+                llmFallback: false,
+                aiConfidence: Math.max(item.aiConfidence, 90),
+                reviewNote: note || item.reviewNote,
+                updatedAt: nowIso,
+              }
+            : item
+        )
+      );
+
+      // Persist reviewer correction as a real training sample for active learning loop
+      const sampleText = [target.title, target.summary, target.extractedText || '']
+        .filter(Boolean)
+        .join(' ')
+        .slice(0, 4000);
+      const sampleId = sanitizeId(`rev-${evidenceId}-${Date.now().toString(36)}`);
+      const newSample: TrainingSample = {
+        id: sampleId,
+        label: newClass,
+        text: sampleText,
+        source: 'reviewer',
+        createdAt: nowIso,
+        createdBy: currentUser.displayName,
+      };
+      setTrainingSamples((prev) => [newSample, ...prev]);
+
+      if (firebaseUser && cloudConnected) {
+        try {
+          await updateDoc(doc(db, 'evidence', evidenceId), {
+            documentClass: newClass,
+            criterionIds: newCriterionIds.length > 0 ? newCriterionIds : target.criterionIds,
+            reviewNote: (note || target.reviewNote).slice(0, 1000),
+            updatedAt: serverTimestamp(),
+          });
+          await setDoc(doc(db, 'trainingSamples', sampleId), {
+            label: newSample.label,
+            text: newSample.text,
+            source: 'reviewer',
+            createdBy: firebaseUser.uid,
+            visibility: 'institution',
+            createdAt: serverTimestamp(),
+          });
+        } catch (error) {
+          console.warn('Cloud training sample sync warning:', error);
+        }
+      }
+
+      await recordAuditEvent(
+        'REVIEWER_CORRECTION',
+        'evidence',
+        evidenceId,
+        `Corrected classification for "${target.title}" to "${newClass}" and added as reviewer training sample.`
+      );
+      notify('success', `Correction saved and queued as a reviewer training sample for Model Lab.`);
+    },
+    [activeRole, cloudConnected, currentUser.displayName, evidence, firebaseUser, notify, recordAuditEvent]
+  );
+
   const deleteEvidence = useCallback(
     async (evidenceId: string) => {
       const target = evidence.find((e) => e.id === evidenceId);
@@ -847,9 +1109,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       assigneeName: string;
       requiredCount: number;
       dueDate: string;
+      keywordHints?: string[];
+      isPlaceholder?: boolean;
     }) => {
       if (!hasPermission(activeRole, 'manage_criteria')) {
-        notify('error', 'Only Administrators can create accreditation criteria.');
+        notify('error', 'Only IQAC Administrators can create NAAC criteria.');
         return null;
       }
       const critId = sanitizeId(`${input.code.toLowerCase()}-${Date.now().toString(36).slice(-4)}`);
@@ -871,12 +1135,27 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         createdBy: currentUser.uid,
         createdAt: nowIso,
         updatedAt: nowIso,
+        keywordHints: input.keywordHints || [],
+        isPlaceholder: Boolean(input.isPlaceholder),
       };
 
       if (firebaseUser && cloudConnected) {
         try {
           await setDoc(doc(db, 'criteria', critId), {
-            ...record,
+            code: record.code,
+            standardId: record.standardId,
+            standardTitle: record.standardTitle,
+            title: record.title,
+            description: record.description,
+            department: record.department,
+            assigneeId: record.assigneeId,
+            assigneeName: record.assigneeName,
+            requiredCount: record.requiredCount,
+            dueDate: record.dueDate,
+            status: record.status,
+            keywordHints: record.keywordHints,
+            isPlaceholder: record.isPlaceholder,
+            visibility: 'institution',
             createdBy: firebaseUser.uid,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
@@ -892,9 +1171,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         'CRITERION_CREATED',
         'criterion',
         critId,
-        `Created criterion ${record.code}: ${record.title} (Target: ${record.requiredCount} artifacts).`
+        `Created NAAC indicator ${record.code}: ${record.title} (Target: ${record.requiredCount} artifacts).`
       );
-      notify('success', `Criterion ${record.code} added to framework.`);
+      notify('success', `Indicator ${record.code} added to framework.`);
       return record;
     },
     [activeRole, cloudConnected, currentUser.uid, firebaseUser, notify, recordAuditEvent]
@@ -906,12 +1185,21 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       updates: Partial<
         Pick<
           AccreditationCriterion,
-          'title' | 'description' | 'department' | 'assigneeId' | 'assigneeName' | 'requiredCount' | 'dueDate' | 'status'
+          | 'title'
+          | 'description'
+          | 'department'
+          | 'assigneeId'
+          | 'assigneeName'
+          | 'requiredCount'
+          | 'dueDate'
+          | 'status'
+          | 'keywordHints'
+          | 'isPlaceholder'
         >
       >
     ) => {
       if (!hasPermission(activeRole, 'manage_criteria')) {
-        notify('error', 'Only Administrators can modify accreditation criteria.');
+        notify('error', 'Only IQAC Administrators can modify NAAC criteria.');
         return;
       }
       const target = criteria.find((c) => c.id === criterionId);
@@ -921,7 +1209,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       if (firebaseUser && cloudConnected) {
         try {
           await updateDoc(doc(db, 'criteria', criterionId), {
-            ...updates,
+            ...stripUndefined(updates as Record<string, unknown>),
             updatedAt: serverTimestamp(),
           });
         } catch (error) {
@@ -937,9 +1225,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         'CRITERION_UPDATED',
         'criterion',
         criterionId,
-        `Updated criterion ${target.code} (${target.title}).`
+        `Updated NAAC indicator ${target.code} (${target.title}).`
       );
-      notify('success', `Criterion ${target.code} updated.`);
+      notify('success', `Indicator ${target.code} updated.`);
     },
     [activeRole, cloudConnected, criteria, firebaseUser, notify, recordAuditEvent]
   );
@@ -947,7 +1235,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const deleteCriterion = useCallback(
     async (criterionId: string) => {
       if (!hasPermission(activeRole, 'manage_criteria')) {
-        notify('error', 'Only Administrators can remove criteria.');
+        notify('error', 'Only IQAC Administrators can remove criteria.');
         return;
       }
       const target = criteria.find((c) => c.id === criterionId);
@@ -967,11 +1255,92 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         'CRITERION_DELETED',
         'criterion',
         criterionId,
-        `Removed criterion ${target.code}: ${target.title}.`
+        `Removed NAAC indicator ${target.code}: ${target.title}.`
       );
-      notify('info', `Criterion ${target.code} removed.`);
+      notify('info', `Indicator ${target.code} removed.`);
     },
     [activeRole, cloudConnected, criteria, firebaseUser, notify, recordAuditEvent]
+  );
+
+  const importCriteriaCsv = useCallback(
+    async (rows: ParsedCriterionRow[], replaceExisting: boolean) => {
+      if (!hasPermission(activeRole, 'manage_criteria')) {
+        notify('error', 'Only IQAC Administrators can import NAAC criteria CSV files.');
+        return 0;
+      }
+      const nowIso = new Date().toISOString();
+      const imported: AccreditationCriterion[] = rows.map((row, idx) => ({
+        id: sanitizeId(`naac-${row.code.toLowerCase()}-${Date.now().toString(36).slice(-3)}-${idx}`),
+        code: row.code,
+        standardId: row.standardId,
+        standardTitle: row.standardTitle,
+        title: row.title,
+        description: row.description,
+        department: row.department,
+        assigneeId: currentUser.uid,
+        assigneeName: currentUser.displayName,
+        requiredCount: row.requiredCount,
+        dueDate: row.dueDate,
+        status: 'active',
+        visibility: 'institution',
+        createdBy: currentUser.uid,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        keywordHints: row.keywordHints,
+        isPlaceholder: row.isPlaceholder,
+      }));
+
+      if (firebaseUser && cloudConnected) {
+        try {
+          const batch = writeBatch(db);
+          if (replaceExisting) {
+            for (const old of criteria) {
+              batch.delete(doc(db, 'criteria', old.id));
+            }
+          }
+          for (const item of imported) {
+            batch.set(doc(db, 'criteria', item.id), {
+              code: item.code,
+              standardId: item.standardId,
+              standardTitle: item.standardTitle,
+              title: item.title,
+              description: item.description,
+              department: item.department,
+              assigneeId: firebaseUser.uid,
+              assigneeName: item.assigneeName,
+              requiredCount: item.requiredCount,
+              dueDate: item.dueDate,
+              status: item.status,
+              keywordHints: item.keywordHints,
+              isPlaceholder: item.isPlaceholder,
+              visibility: 'institution',
+              createdBy: firebaseUser.uid,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
+          await batch.commit();
+        } catch (error) {
+          handleFirestoreError(error, OperationType.WRITE, 'criteria/csv-import');
+        }
+      } else {
+        setCriteria((prev) =>
+          (replaceExisting ? imported : [...prev, ...imported]).sort((a, b) =>
+            a.code.localeCompare(b.code)
+          )
+        );
+      }
+
+      await recordAuditEvent(
+        'CRITERIA_CSV_IMPORTED',
+        'criterion',
+        'csv-batch',
+        `Imported ${imported.length} NAAC indicator(s) via CSV (${replaceExisting ? 'replaced existing framework' : 'appended'}).`
+      );
+      notify('success', `Imported ${imported.length} NAAC indicator(s) from CSV.`);
+      return imported.length;
+    },
+    [activeRole, cloudConnected, criteria, currentUser, firebaseUser, notify, recordAuditEvent]
   );
 
   const saveGeneratedDoc = useCallback(
@@ -983,7 +1352,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       citedEvidenceIds: string[];
     }) => {
       if (!hasPermission(activeRole, 'generate_documents')) {
-        notify('error', 'Your role does not permit authoring accreditation documents.');
+        notify('error', 'Your role does not permit authoring NAAC documentation.');
         return null;
       }
       const docId = sanitizeId(`doc-${input.standardId.toLowerCase()}-${Date.now().toString(36).slice(-4)}`);
@@ -1033,7 +1402,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const updateGeneratedDocStatus = useCallback(
     async (docId: string, status: GeneratedDocStatus) => {
       if (!hasPermission(activeRole, 'finalize_documents')) {
-        notify('error', 'Administrator role is required to approve or finalize narratives.');
+        notify('error', 'IQAC Administrator role is required to approve or finalize narratives.');
         return;
       }
       const target = generatedDocs.find((d) => d.id === docId);
@@ -1066,14 +1435,105 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     [activeRole, cloudConnected, firebaseUser, generatedDocs, notify, recordAuditEvent]
   );
 
+  const saveTemplate = useCallback(
+    async (template: EvidenceTemplate) => {
+      if (!hasPermission(activeRole, 'manage_templates')) {
+        notify('error', 'Only IQAC Administrators can create or edit evidence templates.');
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      const updatedTemplate: EvidenceTemplate = { ...template, updatedAt: nowIso };
+      setTemplates((prev) => {
+        const exists = prev.some((t) => t.id === updatedTemplate.id);
+        return exists
+          ? prev.map((t) => (t.id === updatedTemplate.id ? updatedTemplate : t))
+          : [...prev, updatedTemplate];
+      });
+      if (firebaseUser && cloudConnected) {
+        try {
+          await setDoc(doc(db, 'templates', updatedTemplate.id), {
+            ...updatedTemplate,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          console.warn('Template cloud save warning:', error);
+        }
+      }
+      await recordAuditEvent(
+        'TEMPLATE_SAVED',
+        'template',
+        updatedTemplate.id,
+        `Saved evidence document template "${updatedTemplate.name}" (${updatedTemplate.fields.length} fields).`
+      );
+      notify('success', `Template "${updatedTemplate.name}" saved.`);
+    },
+    [activeRole, cloudConnected, firebaseUser, notify, recordAuditEvent]
+  );
+
+  const deleteTemplate = useCallback(
+    async (templateId: string) => {
+      if (!hasPermission(activeRole, 'manage_templates')) {
+        notify('error', 'Only IQAC Administrators can delete templates.');
+        return;
+      }
+      const target = templates.find((t) => t.id === templateId);
+      if (!target) return;
+      setTemplates((prev) => prev.filter((t) => t.id !== templateId));
+      if (firebaseUser && cloudConnected) {
+        try {
+          await deleteDoc(doc(db, 'templates', templateId));
+        } catch (error) {
+          console.warn('Template cloud delete warning:', error);
+        }
+      }
+      await recordAuditEvent(
+        'TEMPLATE_DELETED',
+        'template',
+        templateId,
+        `Deleted evidence template "${target.name}".`
+      );
+      notify('info', `Deleted template "${target.name}".`);
+    },
+    [activeRole, cloudConnected, firebaseUser, notify, recordAuditEvent, templates]
+  );
+
+  const updateInstitutionConfig = useCallback(
+    async (updates: Partial<InstitutionConfig>, auditSummary?: string) => {
+      setInstitutionConfig((prev) => ({ ...prev, ...updates }));
+      if (updates.filenamePattern) {
+        setSubmission((prev) => ({ ...prev, filenamePattern: updates.filenamePattern }));
+      }
+      if (firebaseUser && cloudConnected && hasPermission(activeRole, 'manage_criteria')) {
+        try {
+          await setDoc(
+            doc(db, 'institutionConfig', 'primary'),
+            stripUndefined({
+              ...institutionConfig,
+              ...updates,
+              visibility: 'institution',
+              updatedAt: serverTimestamp(),
+            }),
+            { merge: true }
+          );
+        } catch (error) {
+          console.warn('Institution config sync warning:', error);
+        }
+      }
+      if (auditSummary) {
+        await recordAuditEvent('CONFIG_UPDATED', 'system', 'primary', auditSummary);
+      }
+    },
+    [activeRole, cloudConnected, firebaseUser, institutionConfig, recordAuditEvent]
+  );
+
   const toggleSubmissionChecklist = useCallback(
     async (itemKey: string) => {
       if (!hasPermission(activeRole, 'lock_submission')) {
-        notify('error', 'Administrator role is required to sign off submission checklist items.');
+        notify('error', 'IQAC Administrator role is required to sign off submission checklist items.');
         return;
       }
       if (submission.status === 'submitted') {
-        notify('error', 'Submitted dossier is locked and cannot be edited.');
+        notify('error', 'Finalized package is locked and cannot be edited.');
         return;
       }
       const exists = submission.checklistCompleted.includes(itemKey);
@@ -1103,7 +1563,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         'SUBMISSION_CHECKLIST_UPDATED',
         'submission',
         submission.id,
-        `${exists ? 'Unchecked' : 'Completed'} submission sign-off step "${itemKey}".`
+        `${exists ? 'Unchecked' : 'Completed'} preparation checklist step "${itemKey}".`
       );
     },
     [activeRole, cloudConnected, firebaseUser, notify, recordAuditEvent, submission]
@@ -1112,7 +1572,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const toggleSubmissionDocument = useCallback(
     async (evidenceId: string) => {
       if (!hasPermission(activeRole, 'lock_submission')) {
-        notify('error', 'Administrator role is required to modify the submission dossier manifest.');
+        notify('error', 'IQAC Administrator role is required to modify the submission package manifest.');
         return;
       }
       if (submission.status === 'submitted' || submission.status === 'locked') {
@@ -1148,7 +1608,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const updateSubmissionStatus = useCallback(
     async (status: SubmissionStatus, readinessScore: number) => {
       if (!hasPermission(activeRole, 'lock_submission')) {
-        notify('error', 'Administrator role is required to lock or submit the accreditation dossier.');
+        notify('error', 'IQAC Administrator role is required to lock or mark the NAAC package.');
         return;
       }
       const nowIso = new Date().toISOString();
@@ -1176,7 +1636,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         `SUBMISSION_${status.toUpperCase()}`,
         'submission',
         submission.id,
-        `Transitioned ${submission.cycleName} dossier to "${status}" (Readiness ${readinessScore}%).`
+        `Transitioned ${submission.cycleName} package to "${status}" (Readiness ${readinessScore}%).`
       );
       notify('success', `Submission package status updated to ${status.replace('_', ' ')}.`);
     },
@@ -1186,7 +1646,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const updateUserRole = useCallback(
     async (userId: string, newRole: UserRole) => {
       if (!hasPermission(activeRole, 'manage_roles')) {
-        notify('error', 'Only Administrators can reassign institutional RBAC roles.');
+        notify('error', 'Only IQAC Administrators can reassign institutional RBAC roles.');
         return;
       }
       const target = users.find((u) => u.id === userId);
@@ -1246,18 +1706,27 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     generatedDocs,
     submission,
     auditLogs,
+    templates,
+    trainingSamples,
+    institutionConfig,
     loadingData,
     notification,
     notify,
     dismissNotification,
     addEvidence,
     reviewEvidence,
+    updateEvidenceMetadata,
+    correctEvidenceClassification,
     deleteEvidence,
     addCriterion,
     updateCriterion,
     deleteCriterion,
+    importCriteriaCsv,
     saveGeneratedDoc,
     updateGeneratedDocStatus,
+    saveTemplate,
+    deleteTemplate,
+    updateInstitutionConfig,
     toggleSubmissionChecklist,
     toggleSubmissionDocument,
     updateSubmissionStatus,

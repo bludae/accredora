@@ -17,6 +17,8 @@ import { computeCriterionCompleteness } from '@/lib/accreditation';
 import { INSTITUTION_NAME } from '@/lib/seed-data';
 import { DocStatusLabel, SectionHeader, formatShortDate } from '../ui/Primitives';
 import type { DocumentType } from '@/lib/types';
+import { TemplateGeneratorPanel } from './TemplateGeneratorPanel';
+import { TemplateBuilderPanel } from './TemplateBuilderPanel';
 
 export function DocumentGeneratorView() {
   const {
@@ -37,7 +39,7 @@ export function DocumentGeneratorView() {
     return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
   }, [criteria]);
 
-  const [selectedStandardId, setSelectedStandardId] = useState(standards[0]?.[0] || 'STD-1');
+  const [selectedStandardId, setSelectedStandardId] = useState(standards[0]?.[0] || 'C1');
   const [documentType, setDocumentType] = useState<DocumentType>('self_assessment');
   const [additionalInstructions, setAdditionalInstructions] = useState('');
 
@@ -52,6 +54,7 @@ export function DocumentGeneratorView() {
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [activeTab, setActiveTab] = useState<'templates' | 'narrative' | 'builder'>('templates');
 
   const scopedCriteria = useMemo(() => {
     const list =
@@ -192,10 +195,64 @@ export function DocumentGeneratorView() {
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="Accreditation Document Generator"
-        description="Synthesize evidence-cited Self-Assessment Assurance Arguments, criterion narratives, and remediation plans directly from verified repository records."
+        title="NAAC Document & Evidence Generator"
+        description="Generate standardized Don Bosco College DOCX/PDF evidence records from institutional templates, synthesize evidence-cited NAAC narratives, or customize templates."
       />
 
+      {/* Mode Tabs */}
+      <div
+        role="tablist"
+        aria-label="Document generator modes"
+        className="flex flex-wrap items-center gap-1 border-b border-slate-200"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'templates'}
+          onClick={() => setActiveTab('templates')}
+          className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === 'templates'
+              ? 'border-slate-900 text-slate-900'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          Template Generator (DOCX + PDF)
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'narrative'}
+          onClick={() => setActiveTab('narrative')}
+          className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === 'narrative'
+              ? 'border-slate-900 text-slate-900'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          AI Narrative Generator
+        </button>
+        {can('manage_templates') ? (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'builder'}
+            onClick={() => setActiveTab('builder')}
+            className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+              activeTab === 'builder'
+                ? 'border-slate-900 text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            Template Builder (Admin)
+          </button>
+        ) : null}
+      </div>
+
+      {activeTab === 'templates' ? (
+        <TemplateGeneratorPanel />
+      ) : activeTab === 'builder' ? (
+        <TemplateBuilderPanel />
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Synthesis Controls & Saved Library */}
         <div className="lg:col-span-4 space-y-6">
@@ -470,6 +527,7 @@ export function DocumentGeneratorView() {
           </div>
         </section>
       </div>
+      )}
     </div>
   );
 }

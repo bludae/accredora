@@ -1,15 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Type, ThinkingLevel } from '@google/genai';
 import { ACCREDORA_AI_MODEL, getGeminiClient } from '@/lib/gemini';
+import { predictDocumentClass } from '@/lib/ml/classifier-service';
+import { extractEntitiesRuleBased } from '@/lib/ml/ner';
+import { extractRakeKeywords, extractTextRankKeywords } from '@/lib/ml/keywords';
+import { rankCriteriaForDocument, type CriterionEmbedInput } from '@/lib/ml/embeddings';
+import {
+  EVIDENCE_DOCUMENT_CLASSES,
+  type ClassifierModelId,
+  type EvidenceDocumentClass,
+  type ExtractedEntities,
+} from '@/lib/types';
 
-interface CriterionRef {
-  id: string;
-  code: string;
-  standardTitle: string;
-  title: string;
-  description: string;
-  department: string;
-}
+export const runtime = 'nodejs';
 
 export async function POST(req: NextRequest) {
   try {
@@ -17,9 +20,26 @@ export async function POST(req: NextRequest) {
     const title = typeof body.title === 'string' ? body.title.trim() : '';
     const fileName = typeof body.fileName === 'string' ? body.fileName.trim() : '';
     const contentExcerpt =
-      typeof body.contentExcerpt === 'string' ? body.contentExcerpt.trim().slice(0, 8000) : '';
+      typeof body.contentExcerpt === 'string' ? body.contentExcerpt.trim().slice(0, 14000) : '';
     const department = typeof body.department === 'string' ? body.department.trim() : '';
-    const criteria: CriterionRef[] = Array.isArray(body.criteria) ? body.criteria.slice(0, 40) : [];
+    const criteria: CriterionEmbedInput[] = Array.isArray(body.criteria)
+      ? body.criteria.slice(0, 60)
+      : [];
+    const activeModelId: ClassifierModelId =
+      body.activeModelId === 'naive_bayes' ||
+      body.activeModelId === 'logistic_regression' ||
+      body.activeModelId === 'linear_svm' ||
+      body.activeModelId === 'knn'
+        ? body.activeModelId
+        : 'logistic_regression';
+    const confidenceThreshold =
+      typeof body.confidenceThreshold === 'number'
+        ? Math.max(0.2, Math.min(0.98, body.confidenceThreshold))
+        : 0.65;
+    const confidentialLocalOnly = Boolean(body.confidentialLocalOnly);
+    const adminDepartments: string[] = Array.isArray(body.departments) ? body.departments : [];
+    const adminVenues: string[] = Array.isArray(body.venues) ? body.venues : [];
+    const adminOrgs: string[] = Array.isArray(body.organisations) ? body.organisations : [];
 
     if (!title && !fileName && !contentExcerpt) {
       return NextResponse.json(
@@ -35,119 +55,262 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const ai = getGeminiClient();
+    const combinedText = [title, fileName, department, contentExcerpt].filter(Boolean).join('\n');
 
-    const criteriaCatalog = criteria
-      .map(
-        (c) =>
-          `- ID: "${c.id}" | Code: ${c.code} | Standard: ${c.standardTitle} | Title: ${c.title} | Dept: ${c.department} | Requirement: ${c.description}`
-      )
-      .join('\n');
+    // 1. Active scratch ML document classifier + explainability words
+    const mlPred = predictDocumentClass(combinedText, activeModelId);
+    let documentClass: EvidenceDocumentClass = mlPred.label;
+    let documentClassConfidence = Math.round(mlPred.confidence * 100);
+    let modelUsed = mlPred.modelName;
+    let llmFallback = false;
+    const topContributingWords = mlPred.topContributingWords;
 
-    const prompt = `Analyze the following institutional accreditation evidence artifact and classify it against the active criteria catalog.
+    // 2. Rule-based NER (Appendix B college entities + Indian date formats)
+    const entities: ExtractedEntities = extractEntitiesRuleBased(combinedText, {
+      departments: adminDepartments,
+      venues: adminVenues,
+      organisations: adminOrgs,
+    });
+
+    // 3. RAKE and TextRank keywords from scratch
+    const keywords = {
+      rake: extractRakeKeywords(combinedText, 8),
+      textRank: extractTextRankKeywords(combinedText, 8),
+    };
+
+    // 4. Criteria mapping via Gemini embeddings (cosine similarity) with automatic TF-IDF fallback
+    const criterionSuggestions = await rankCriteriaForDocument(combinedText, criteria, {
+      confidentialLocalOnly,
+      topK: 3,
+    });
+
+    const primarySuggestedIds = criterionSuggestions
+      .slice(0, 2)
+      .map((s) => s.criterionId);
+
+    // If Confidential / Local-Only Mode is active, return purely local results (zero Gemini calls)
+    if (confidentialLocalOnly) {
+      return NextResponse.json({
+        suggestedCriterionIds: primarySuggestedIds.length > 0 ? primarySuggestedIds : [criteria[0].id],
+        confidence: documentClassConfidence,
+        summary: `Local-only classification for "${title || fileName}" (${mlPred.modelName}, confidence ${documentClassConfidence}%). External Gemini calls skipped for confidentiality.`,
+        rationale: `Predicted locally as ${documentClass} via ${mlPred.modelName}. Top criteria ranked via local TF-IDF cosine similarity.`,
+        tags: [...keywords.textRank.slice(0, 3), ...keywords.rake.slice(0, 2)].slice(0, 5),
+        gaps:
+          documentClassConfidence < Math.round(confidenceThreshold * 100)
+            ? ['Local confidence below threshold; manual IQAC review recommended (LLM fallback disabled in confidential mode).']
+            : [],
+        recommendedDepartment: entities.departments[0] || department || 'IQAC',
+        documentClass,
+        documentClassConfidence,
+        modelUsed,
+        llmFallback: false,
+        topContributingWords,
+        entities,
+        keywords,
+        criterionSuggestions,
+        secondOpinionAgreement: 'unavailable' as const,
+        secondOpinionCriterionIds: [],
+        secondOpinionRationale: 'External Gemini second opinion disabled in Confidential / Local-Only mode.',
+      });
+    }
+
+    // 5. Gemini second opinion (zero-shot criteria mapping + LLM fallback if below threshold + sparse NER enrichment)
+    const needsClassFallback = mlPred.confidence < confidenceThreshold;
+    const needsNerFallback =
+      entities.dates.length === 0 &&
+      entities.people.length === 0 &&
+      entities.events.length === 0;
+
+    let secondOpinionAgreement: 'agree' | 'disagree' | 'unavailable' = 'unavailable';
+    let secondOpinionCriterionIds: string[] = [];
+    let secondOpinionRationale = '';
+    let summary = `Automated NAAC classification for "${title || fileName}".`;
+    let rationale = criterionSuggestions[0]?.why || 'Aligned by semantic similarity.';
+    let tags = keywords.textRank.slice(0, 5);
+    let gaps: string[] = [];
+    let recommendedDepartment = entities.departments[0] || department || 'IQAC';
+    let overallConfidence = documentClassConfidence;
+
+    try {
+      const ai = getGeminiClient();
+      const criteriaCatalog = criteria
+        .map(
+          (c) =>
+            `- ID: "${c.id}" | Code: ${c.code} | Standard: ${c.standardTitle} | Title: ${c.title} | Hints: ${(c.keywordHints || []).join(', ')} | Requirement: ${c.description}`
+        )
+        .join('\n');
+
+      const prompt = `Analyze this Don Bosco College, Mampetta, Kozhikode NAAC accreditation evidence document and provide a zero-shot second opinion.
 
 DOCUMENT METADATA:
 - Title: ${title || '(unspecified)'}
 - File Name: ${fileName || '(unspecified)'}
 - Submitted Department: ${department || '(unspecified)'}
+- Local Classifier Prediction: ${mlPred.label} (${documentClassConfidence}% via ${mlPred.modelName})
+- Embedding Top Criterion: ${criterionSuggestions[0] ? `${criterionSuggestions[0].code} (${Math.round(criterionSuggestions[0].score * 100)}%)` : 'none'}
 
-DOCUMENT EXCERPT / DESCRIPTION:
-${contentExcerpt || '(No full text extracted; infer carefully from title, filename, and department.)'}
+DOCUMENT TEXT:
+${contentExcerpt || '(No extracted text; infer from metadata.)'}
 
-ACTIVE ACCREDITATION CRITERIA CATALOG:
+ACTIVE NAAC CRITERIA CATALOG:
 ${criteriaCatalog}
 
+ALLOWED DOCUMENT CLASSES:
+${EVIDENCE_DOCUMENT_CLASSES.join(', ')}
+
 INSTRUCTIONS:
-1. Select 1 to 3 matching criterion IDs from the catalog above (must use exact ID strings from the catalog).
-2. Assign a calibrated confidence score from 0 to 100 reflecting evidence-to-criterion alignment strength.
-3. Write a concise executive evidence summary (2-3 sentences, formal higher-education accreditation tone).
-4. Provide a clear classification rationale explaining why the artifact satisfies or partially satisfies the mapped criteria.
-5. Extract 2 to 5 concise indexing tags (title case, 1-3 words each).
-6. List 0 to 3 concrete compliance gaps or follow-up items peer reviewers might flag (empty array if complete).
-7. Recommend the most appropriate responsible department.`;
+1. Select 1 to 3 matching criterion IDs (exact catalog IDs) as an independent zero-shot second opinion.
+2. Predict documentClass from ALLOWED DOCUMENT CLASSES.
+3. Provide calibrated alignment confidence (0-100), a 2-3 sentence NAAC executive summary, rationale, 2-5 concise tags, 0-3 compliance gaps, and recommended department.
+${needsNerFallback ? '4. Also extract any dates, venues, people, organisations, or event names missed by regex NER.' : ''}`;
 
-    const response = await ai.models.generateContent({
-      model: ACCREDORA_AI_MODEL,
-      contents: prompt,
-      config: {
-        systemInstruction:
-          'You are an expert institutional accreditation compliance analyst for higher education (HLC, SACSCOC, ABET). Respond strictly with valid JSON matching the requested schema.',
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            suggestedCriterionIds: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: 'Exact criterion IDs from the provided catalog that match this document.',
+      const response = await ai.models.generateContent({
+        model: ACCREDORA_AI_MODEL,
+        contents: prompt,
+        config: {
+          systemInstruction:
+            'You are an expert NAAC (National Assessment and Accreditation Council) compliance analyst for Don Bosco College, Mampetta, Kozhikode. Return strict JSON only.',
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              suggestedCriterionIds: { type: Type.ARRAY, items: { type: Type.STRING } },
+              documentClass: { type: Type.STRING },
+              confidence: { type: Type.NUMBER },
+              summary: { type: Type.STRING },
+              rationale: { type: Type.STRING },
+              tags: { type: Type.ARRAY, items: { type: Type.STRING } },
+              gaps: { type: Type.ARRAY, items: { type: Type.STRING } },
+              recommendedDepartment: { type: Type.STRING },
+              extraDates: { type: Type.ARRAY, items: { type: Type.STRING } },
+              extraPeople: { type: Type.ARRAY, items: { type: Type.STRING } },
+              extraVenues: { type: Type.ARRAY, items: { type: Type.STRING } },
+              extraOrganisations: { type: Type.ARRAY, items: { type: Type.STRING } },
+              extraEvents: { type: Type.ARRAY, items: { type: Type.STRING } },
             },
-            confidence: {
-              type: Type.NUMBER,
-              description: 'Alignment confidence percentage between 0 and 100.',
-            },
-            summary: {
-              type: Type.STRING,
-              description: 'Formal 2-3 sentence executive summary of the evidence artifact.',
-            },
-            rationale: {
-              type: Type.STRING,
-              description: 'Explanation of how the document supports the mapped criteria.',
-            },
-            tags: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: '2 to 5 concise indexing tags.',
-            },
-            gaps: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: 'Specific compliance gaps or missing supporting details, if any.',
-            },
-            recommendedDepartment: {
-              type: Type.STRING,
-              description: 'Recommended institutional department responsible for this evidence.',
-            },
+            required: [
+              'suggestedCriterionIds',
+              'documentClass',
+              'confidence',
+              'summary',
+              'rationale',
+              'tags',
+              'gaps',
+              'recommendedDepartment',
+            ],
           },
-          required: [
-            'suggestedCriterionIds',
-            'confidence',
-            'summary',
-            'rationale',
-            'tags',
-            'gaps',
-            'recommendedDepartment',
-          ],
         },
-      },
-    });
+      });
 
-    const rawText = (response.text ?? '').trim();
-    if (!rawText) {
-      return NextResponse.json(
-        { error: 'AI classifier returned an empty response. Please try again.' },
-        { status: 502 }
-      );
+      const rawText = (response.text ?? '').trim();
+      if (rawText) {
+        const parsed = JSON.parse(rawText);
+        const validIds = new Set(criteria.map((c) => c.id));
+        secondOpinionCriterionIds = Array.isArray(parsed.suggestedCriterionIds)
+          ? parsed.suggestedCriterionIds.filter(
+              (id: unknown): id is string => typeof id === 'string' && validIds.has(id)
+            )
+          : [];
+
+        const topEmbedId = criterionSuggestions[0]?.criterionId;
+        if (topEmbedId && secondOpinionCriterionIds.length > 0) {
+          secondOpinionAgreement = secondOpinionCriterionIds.includes(topEmbedId)
+            ? 'agree'
+            : 'disagree';
+        }
+
+        if (needsClassFallback && EVIDENCE_DOCUMENT_CLASSES.includes(parsed.documentClass)) {
+          documentClass = parsed.documentClass as EvidenceDocumentClass;
+          documentClassConfidence = Math.max(
+            0,
+            Math.min(100, Math.round(Number(parsed.confidence) || 75))
+          );
+          modelUsed = `${mlPred.modelName} → Gemini LLM fallback`;
+          llmFallback = true;
+        }
+
+        if (needsNerFallback) {
+          const mergeArr = (base: string[], extra: unknown) => {
+            if (!Array.isArray(extra)) return base;
+            const set = new Set(base.map((s) => s.toLowerCase()));
+            const out = base.slice();
+            for (const item of extra) {
+              if (typeof item === 'string' && item.trim() && !set.has(item.trim().toLowerCase())) {
+                set.add(item.trim().toLowerCase());
+                out.push(item.trim());
+              }
+            }
+            return out.slice(0, 10);
+          };
+          const hadBefore =
+            entities.dates.length + entities.people.length + entities.events.length;
+          entities.dates = mergeArr(entities.dates, parsed.extraDates);
+          entities.people = mergeArr(entities.people, parsed.extraPeople);
+          entities.venues = mergeArr(entities.venues, parsed.extraVenues);
+          entities.organisations = mergeArr(entities.organisations, parsed.extraOrganisations);
+          entities.events = mergeArr(entities.events, parsed.extraEvents);
+          const hasAfter =
+            entities.dates.length + entities.people.length + entities.events.length;
+          if (hasAfter > hadBefore) {
+            entities.source = 'rule-based+gemini';
+          }
+        }
+
+        overallConfidence = Math.max(
+          0,
+          Math.min(100, Math.round(Number(parsed.confidence) || documentClassConfidence))
+        );
+        summary = String(parsed.summary || summary).slice(0, 2400);
+        rationale = String(parsed.rationale || rationale).slice(0, 1400);
+        secondOpinionRationale = rationale;
+        if (Array.isArray(parsed.tags) && parsed.tags.length > 0) {
+          tags = parsed.tags
+            .filter((t: unknown): t is string => typeof t === 'string')
+            .slice(0, 8);
+        }
+        if (Array.isArray(parsed.gaps)) {
+          gaps = parsed.gaps
+            .filter((g: unknown): g is string => typeof g === 'string')
+            .slice(0, 6);
+        }
+        recommendedDepartment = String(
+          parsed.recommendedDepartment || recommendedDepartment
+        ).slice(0, 120);
+      }
+    } catch (geminiErr) {
+      console.warn('Gemini second opinion unavailable; returning local ML + embedding results:', geminiErr);
+      secondOpinionAgreement = 'unavailable';
+      secondOpinionRationale = 'Gemini second opinion temporarily unavailable; showing local ML + similarity results.';
     }
 
-    const parsed = JSON.parse(rawText);
-    const validIds = new Set(criteria.map((c) => c.id));
-    const filteredIds = Array.isArray(parsed.suggestedCriterionIds)
-      ? parsed.suggestedCriterionIds.filter((id: unknown): id is string => typeof id === 'string' && validIds.has(id))
-      : [];
+    const finalCriterionIds =
+      secondOpinionCriterionIds.length > 0
+        ? secondOpinionCriterionIds
+        : primarySuggestedIds.length > 0
+        ? primarySuggestedIds
+        : [criteria[0].id];
 
     return NextResponse.json({
-      suggestedCriterionIds: filteredIds.length > 0 ? filteredIds : [criteria[0].id],
-      confidence: Math.max(0, Math.min(100, Math.round(Number(parsed.confidence) || 0))),
-      summary: String(parsed.summary || '').slice(0, 2400),
-      rationale: String(parsed.rationale || '').slice(0, 1400),
-      tags: Array.isArray(parsed.tags)
-        ? parsed.tags.filter((t: unknown): t is string => typeof t === 'string').slice(0, 8)
-        : [],
-      gaps: Array.isArray(parsed.gaps)
-        ? parsed.gaps.filter((g: unknown): g is string => typeof g === 'string').slice(0, 6)
-        : [],
-      recommendedDepartment: String(parsed.recommendedDepartment || department || 'Academic Affairs').slice(0, 120),
+      suggestedCriterionIds: finalCriterionIds,
+      confidence: overallConfidence,
+      summary,
+      rationale,
+      tags,
+      gaps,
+      recommendedDepartment,
+      documentClass,
+      documentClassConfidence,
+      modelUsed,
+      llmFallback,
+      topContributingWords,
+      entities,
+      keywords,
+      criterionSuggestions,
+      secondOpinionAgreement,
+      secondOpinionCriterionIds,
+      secondOpinionRationale,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unexpected AI classification error.';

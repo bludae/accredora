@@ -18,6 +18,10 @@ import {
   CheckCircle2,
   AlertTriangle,
   Info,
+  FlaskConical,
+  Search,
+  LineChart as LineChartIcon,
+  ClipboardCheck,
 } from 'lucide-react';
 import { useWorkspace } from './WorkspaceContext';
 import { getInitials } from './ui/Primitives';
@@ -62,6 +66,13 @@ const NAV_ITEMS: NavItem[] = [
     group: 'Evidence & Standards',
   },
   {
+    id: 'search-assistant',
+    label: 'Search & Assistant',
+    breadcrumb: 'Semantic Search & NAAC Assistant',
+    icon: Search,
+    group: 'Evidence & Standards',
+  },
+  {
     id: 'criteria',
     label: 'Criteria Management',
     breadcrumb: 'Criteria Management',
@@ -87,6 +98,27 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Submission Prep',
     breadcrumb: 'Submission Preparation',
     icon: PackageCheck,
+    group: 'Reporting & Governance',
+  },
+  {
+    id: 'insights',
+    label: 'ML Insights',
+    breadcrumb: 'Institutional ML Insights',
+    icon: LineChartIcon,
+    group: 'Reporting & Governance',
+  },
+  {
+    id: 'review-queue',
+    label: 'Review Queue',
+    breadcrumb: 'IQAC Review Queue & Feedback Loop',
+    icon: ClipboardCheck,
+    group: 'Reporting & Governance',
+  },
+  {
+    id: 'model-lab',
+    label: 'ML Model Lab',
+    breadcrumb: 'ML Model Lab',
+    icon: FlaskConical,
     group: 'Reporting & Governance',
   },
   {
@@ -164,7 +196,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {groupItems.map((item) => {
                   const Icon = item.icon;
                   const isActive = activeSection === item.id;
-                  const isRestricted = item.id === 'admin-dashboard' && !can('view_admin_dashboard');
+                  const isRestricted =
+                    (item.id === 'admin-dashboard' && !can('view_admin_dashboard')) ||
+                    (item.id === 'model-lab' && !can('manage_ml_models')) ||
+                    (item.id === 'insights' && !can('view_insights')) ||
+                    (item.id === 'review-queue' && !can('review_queue'));
                   return (
                     <li key={item.id}>
                       <button

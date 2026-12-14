@@ -12,29 +12,66 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { useWorkspace } from '../WorkspaceContext';
+import {
+  isAllowedEvidenceFile,
+  uploadEvidenceFile,
+} from '@/lib/firebase';
 import { formatFileSize, validateEvidenceInput } from '@/lib/accreditation';
 import { SAMPLE_UPLOAD_DOCUMENTS } from '@/lib/seed-data';
 import { SectionHeader } from '../ui/Primitives';
-import type { AiClassificationResult } from '@/lib/types';
+import {
+  EVIDENCE_CLASS_LABELS,
+  type AiClassificationResult,
+  type ExtractionMethod,
+  type QualityFlags,
+} from '@/lib/types';
 
 export function UploadClassifyView() {
-  const { criteria, can, activeRole, addEvidence, setActiveSection } = useWorkspace();
+  const {
+    criteria,
+    evidence,
+    can,
+    activeRole,
+    cloudConnected,
+    institutionConfig,
+    addEvidence,
+    setActiveSection,
+  } = useWorkspace();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [isDragging, setIsDragging] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState('');
   const [fileType, setFileType] = useState('PDF');
   const [fileSizeBytes, setFileSizeBytes] = useState(0);
+  const [sha256, setSha256] = useState('');
+  const [extractionMethod, setExtractionMethod] = useState<ExtractionMethod>('none');
+  const [ocrConfidence, setOcrConfidence] = useState<number | undefined>(undefined);
+  const [exifDate, setExifDate] = useState<string | undefined>(undefined);
+  const [dHash, setDHash] = useState<string | undefined>(undefined);
+  const [extracting, setExtracting] = useState(false);
+  const [extractError, setExtractError] = useState<string | null>(null);
+
   const [title, setTitle] = useState('');
-  const [department, setDepartment] = useState('Academic Affairs');
+  const [department, setDepartment] = useState(
+    institutionConfig.departments[0] || 'Computer Applications'
+  );
   const [contentExcerpt, setContentExcerpt] = useState('');
   const [summary, setSummary] = useState('');
   const [selectedCriterionIds, setSelectedCriterionIds] = useState<string[]>([]);
   const [tagsText, setTagsText] = useState('');
+  const [isConfidential, setIsConfidential] = useState(false);
 
   const [classifying, setClassifying] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiResult, setAiResult] = useState<AiClassificationResult | null>(null);
+  const [qualityFlags, setQualityFlags] = useState<QualityFlags | null>(null);
+  const [photoType, setPhotoType] = useState<string | undefined>(undefined);
+  const [photoCaption, setPhotoCaption] = useState<string | undefined>(undefined);
+  const [linkedEvidenceId, setLinkedEvidenceId] = useState<string>('');
+  const [suggestedEventLinks, setSuggestedEventLinks] = useState<
+    Array<{ evidenceId: string; title: string; reason: string }>
+  >([]);
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -43,7 +80,15 @@ export function UploadClassifyView() {
   const activeCriteria = criteria.filter((c) => c.status === 'active');
 
   const handleFileSelected = async (file: File) => {
+    setExtractError(null);
+    const check = isAllowedEvidenceFile(file.name, file.size);
+    if (!check.ok) {
+      setExtractError(check.error || 'Unsupported file.');
+      return;
+    }
+
     const ext = file.name.split('.').pop()?.toUpperCase() || 'DOC';
+    setSelectedFile(file);
     setFileName(file.name);
     setFileType(ext.slice(0, 12));
     setFileSizeBytes(file.size);
@@ -56,17 +101,34 @@ export function UploadClassifyView() {
     }
     setFieldErrors((prev) => ({ ...prev, fileName: '' }));
 
-    // Extract text automatically for plain text / markdown / csv / json files
-    if (
-      file.type.startsWith('text/') ||
-      /\.(txt|md|csv|json)$/i.test(file.name)
-    ) {
-      try {
-        const text = await file.text();
-        setContentExcerpt(text.slice(0, 6000));
-      } catch {
-        // Ignore read issues for binary files
+    // Server-side text extraction (PDF, DOCX, XLSX, plain text, image OCR eng+mal, EXIF, SHA-256, dHash)
+    setExtracting(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch('/api/extract', { method: 'POST', body: formData });
+      const data = await res.json();
+      if (!res.ok) {
+        setExtractError(data.error || 'Text extraction failed for this file.');
+        return;
       }
+      setSha256(data.sha256 || '');
+      setExtractionMethod((data.extractionMethod as ExtractionMethod) || 'none');
+      setOcrConfidence(typeof data.ocrConfidence === 'number' ? data.ocrConfidence : undefined);
+      setExifDate(typeof data.exifDate === 'string' ? data.exifDate : undefined);
+      setDHash(typeof data.dHash === 'string' ? data.dHash : undefined);
+      if (typeof data.extractedText === 'string') {
+        setContentExcerpt(data.extractedText.slice(0, 20000));
+        if (!summary.trim() && data.extractedText.trim().length > 20) {
+          setSummary(data.extractedText.trim().slice(0, 380));
+        }
+      }
+    } catch (err) {
+      setExtractError(
+        err instanceof Error ? err.message : 'Unable to reach file extraction service.'
+      );
+    } finally {
+      setExtracting(false);
     }
   };
 
@@ -80,15 +142,22 @@ export function UploadClassifyView() {
   };
 
   const loadSample = (sample: (typeof SAMPLE_UPLOAD_DOCUMENTS)[number]) => {
+    setSelectedFile(null);
     setFileName(sample.fileName);
     setFileType(sample.fileType);
     setFileSizeBytes(sample.fileSizeBytes);
+    setSha256('');
+    setExtractionMethod('text-layer');
+    setOcrConfidence(undefined);
+    setExifDate(undefined);
+    setDHash(undefined);
     setTitle(sample.title);
     setDepartment(sample.department);
     setContentExcerpt(sample.content);
     setSummary(sample.content.slice(0, 400));
     setAiResult(null);
     setAiError(null);
+    setExtractError(null);
     setFieldErrors({});
   };
 
@@ -102,7 +171,7 @@ export function UploadClassifyView() {
   const handleRunClassification = async () => {
     setAiError(null);
     if (!title.trim() && !fileName.trim() && !contentExcerpt.trim()) {
-      setAiError('Attach a file, load a sample document, or enter a document title/excerpt before running AI classification.');
+      setAiError('Attach a file, load a demo document, or enter a document title/excerpt before running classification.');
       return;
     }
 
@@ -116,6 +185,12 @@ export function UploadClassifyView() {
           fileName,
           department,
           contentExcerpt: contentExcerpt || summary,
+          activeModelId: institutionConfig.activeModelId,
+          confidenceThreshold: institutionConfig.confidenceThreshold,
+          confidentialLocalOnly: isConfidential || institutionConfig.confidentialLocalOnly,
+          departments: institutionConfig.departments,
+          venues: institutionConfig.venues,
+          organisations: institutionConfig.organisations,
           criteria: activeCriteria.map((c) => ({
             id: c.id,
             code: c.code,
@@ -123,6 +198,7 @@ export function UploadClassifyView() {
             title: c.title,
             description: c.description,
             department: c.department,
+            keywordHints: c.keywordHints || [],
           })),
         }),
       });
@@ -141,6 +217,21 @@ export function UploadClassifyView() {
         tags: data.tags || [],
         gaps: data.gaps || [],
         recommendedDepartment: data.recommendedDepartment || department,
+        documentClass: data.documentClass,
+        documentClassConfidence: data.documentClassConfidence,
+        modelUsed: data.modelUsed,
+        llmFallback: Boolean(data.llmFallback),
+        topContributingWords: Array.isArray(data.topContributingWords)
+          ? data.topContributingWords
+          : [],
+        entities: data.entities,
+        keywords: data.keywords,
+        criterionSuggestions: Array.isArray(data.criterionSuggestions)
+          ? data.criterionSuggestions
+          : [],
+        secondOpinionAgreement: data.secondOpinionAgreement,
+        secondOpinionCriterionIds: data.secondOpinionCriterionIds,
+        secondOpinionRationale: data.secondOpinionRationale,
       };
 
       setAiResult(result);
@@ -149,6 +240,61 @@ export function UploadClassifyView() {
       if (result.recommendedDepartment) setDepartment(result.recommendedDepartment);
       if (result.tags.length > 0) setTagsText(result.tags.join(', '));
       setFieldErrors({});
+
+      // Run Quality Checks (Duplicate SHA-256/MinHash/TF-IDF/dHash + Isolation Forest + Vision photo captioning)
+      try {
+        let imageBase64: string | undefined;
+        let imageMimeType: string | undefined;
+        if (selectedFile && selectedFile.type.startsWith('image/') && selectedFile.size <= 4 * 1024 * 1024) {
+          imageMimeType = selectedFile.type;
+          imageBase64 = await new Promise<string | undefined>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : undefined);
+            reader.onerror = () => resolve(undefined);
+            reader.readAsDataURL(selectedFile);
+          });
+        }
+
+        const qRes = await fetch('/api/ml/quality', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title,
+            text: contentExcerpt || summary,
+            sha256: sha256 || undefined,
+            dHash: dHash || undefined,
+            exifDate: exifDate || undefined,
+            ocrConfidence,
+            imageBase64,
+            imageMimeType,
+            confidentialLocalOnly: isConfidential || institutionConfig.confidentialLocalOnly,
+            existingEvidence: evidence.map((ev) => ({
+              id: ev.id,
+              title: ev.title,
+              fileName: ev.fileName,
+              department: ev.department,
+              documentClass: ev.documentClass,
+              sha256: ev.sha256,
+              dHash: ev.dHash,
+              extractedText: ev.extractedText,
+              summary: ev.summary,
+              ocrConfidence: ev.ocrConfidence,
+              createdAt: ev.createdAt,
+            })),
+          }),
+        });
+        if (qRes.ok) {
+          const qData = await qRes.json();
+          if (qData.qualityFlags) setQualityFlags(qData.qualityFlags);
+          if (qData.photoType) setPhotoType(qData.photoType);
+          if (qData.photoCaption) setPhotoCaption(qData.photoCaption);
+          if (Array.isArray(qData.suggestedEventLinks)) {
+            setSuggestedEventLinks(qData.suggestedEventLinks);
+          }
+        }
+      } catch {
+        // Non-blocking quality warning check
+      }
     } catch (error) {
       setAiError(
         error instanceof Error
@@ -184,6 +330,22 @@ export function UploadClassifyView() {
         .filter(Boolean)
         .slice(0, 15);
 
+      let storagePath: string | undefined;
+      let downloadUrl: string | undefined;
+      let finalSha256 = sha256;
+
+      if (selectedFile) {
+        const uploaded = await uploadEvidenceFile(
+          selectedFile,
+          fileName,
+          `ev-${Date.now()}`,
+          cloudConnected
+        );
+        storagePath = uploaded.storagePath;
+        downloadUrl = uploaded.downloadUrl;
+        if (uploaded.sha256) finalSha256 = uploaded.sha256;
+      }
+
       const saved = await addEvidence({
         title,
         fileName,
@@ -197,19 +359,53 @@ export function UploadClassifyView() {
         aiRationale:
           aiResult?.rationale || 'Manually mapped and attested during departmental upload.',
         aiGaps: aiResult?.gaps || [],
+        isConfidential,
+        storagePath,
+        downloadUrl,
+        sha256: finalSha256 || undefined,
+        extractedText: contentExcerpt.slice(0, 20000),
+        extractionMethod,
+        ocrConfidence,
+        exifDate,
+        dHash,
+        documentClass: aiResult?.documentClass,
+        modelUsed: aiResult?.modelUsed,
+        llmFallback: aiResult?.llmFallback,
+        topContributingWords: aiResult?.topContributingWords,
+        entities: aiResult?.entities,
+        keywords: aiResult?.keywords,
+        criterionSuggestions: aiResult?.criterionSuggestions,
+        secondOpinionAgreement: aiResult?.secondOpinionAgreement,
+        secondOpinionCriterionIds: aiResult?.secondOpinionCriterionIds,
+        qualityFlags: qualityFlags || undefined,
+        photoType,
+        photoCaption,
+        linkedEvidenceId: linkedEvidenceId || undefined,
       });
 
       if (saved) {
         setLastSavedTitle(saved.title);
+        setSelectedFile(null);
         setFileName('');
         setFileType('PDF');
         setFileSizeBytes(0);
+        setSha256('');
+        setExtractionMethod('none');
+        setOcrConfidence(undefined);
+        setExifDate(undefined);
+        setDHash(undefined);
         setTitle('');
         setContentExcerpt('');
         setSummary('');
         setSelectedCriterionIds([]);
         setTagsText('');
+        setIsConfidential(false);
         setAiResult(null);
+        setQualityFlags(null);
+        setPhotoType(undefined);
+        setPhotoCaption(undefined);
+        setLinkedEvidenceId('');
+        setSuggestedEventLinks([]);
         setAiError(null);
       }
     } finally {
@@ -304,7 +500,7 @@ export function UploadClassifyView() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".pdf,.doc,.docx,.xlsx,.csv,.txt,.md,.json"
+                accept=".pdf,.docx,.xlsx,.csv,.txt,.md,.json,.jpg,.jpeg,.png,.webp"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) void handleFileSelected(file);
@@ -319,27 +515,52 @@ export function UploadClassifyView() {
                     {fileName}
                   </p>
                   <p className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
-                    {fileType} · {formatFileSize(fileSizeBytes)}
+                    {fileType} · {formatFileSize(fileSizeBytes)} · Extraction: {extractionMethod}
+                    {typeof ocrConfidence === 'number' ? ` (${ocrConfidence}% OCR)` : ''}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFileName('');
-                      setFileSizeBytes(0);
-                    }}
-                    className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-red-700 hover:text-red-900"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                    <span>Clear file</span>
-                  </button>
+                  {sha256 ? (
+                    <p className="text-[11px] font-mono text-slate-400 mt-0.5 truncate max-w-md mx-auto">
+                      SHA-256: {sha256}
+                    </p>
+                  ) : null}
+                  {exifDate ? (
+                    <p className="text-[11px] font-mono text-slate-500 mt-0.5">
+                      EXIF Capture Date: {exifDate.slice(0, 10)}
+                    </p>
+                  ) : null}
+                  {extracting ? (
+                    <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-blue-700">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Extracting text / running OCR...</span>
+                    </p>
+                  ) : null}
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedFile(null);
+                        setFileName('');
+                        setFileSizeBytes(0);
+                        setSha256('');
+                        setExtractionMethod('none');
+                        setOcrConfidence(undefined);
+                        setExifDate(undefined);
+                        setDHash(undefined);
+                      }}
+                      className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-red-700 hover:text-red-900"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Clear file</span>
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className="mt-2">
                   <p className="text-sm font-medium text-slate-800">
-                    Drag and drop accreditation file here
+                    Drag and drop NAAC evidence file here (max 15 MB)
                   </p>
                   <p className="text-xs text-slate-500 mt-1">
-                    Supports PDF, DOCX, XLSX, CSV, TXT, and Markdown
+                    Supports PDF, DOCX, XLSX, CSV, TXT, MD, JSON, JPG, PNG, and WEBP (with English + Malayalam OCR)
                   </p>
                   <button
                     type="button"
@@ -351,6 +572,11 @@ export function UploadClassifyView() {
                 </div>
               )}
             </div>
+            {extractError ? (
+              <p className="mt-1.5 text-xs text-red-700" role="alert">
+                {extractError}
+              </p>
+            ) : null}
             {fieldErrors.fileName ? (
               <p className="mt-1.5 text-xs text-red-700" role="alert">
                 {fieldErrors.fileName}
@@ -360,7 +586,7 @@ export function UploadClassifyView() {
             {/* Sample Document Loaders */}
             <div className="mt-3">
               <p className="text-xs text-slate-500 mb-1.5">
-                Or load a realistic institutional artifact to test AI classification:
+                Or load a Don Bosco College, Mampetta demo document to test extraction & classification:
               </p>
               <div className="flex flex-wrap gap-2">
                 {SAMPLE_UPLOAD_DOCUMENTS.map((sample) => (
@@ -395,7 +621,7 @@ export function UploadClassifyView() {
                   setTitle(e.target.value);
                   setFieldErrors((p) => ({ ...p, title: '' }));
                 }}
-                placeholder="e.g., FY26 Enterprise IT Disaster Recovery Audit Report"
+                placeholder="e.g., Two-Day Hands-On Workshop on Cloud Computing & DevOps"
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
               {fieldErrors.title ? (
@@ -412,16 +638,21 @@ export function UploadClassifyView() {
               >
                 Responsible Department
               </label>
-              <input
+              <select
                 id="evidence-department"
-                type="text"
                 value={department}
                 onChange={(e) => {
                   setDepartment(e.target.value);
                   setFieldErrors((p) => ({ ...p, department: '' }));
                 }}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
-              />
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+              >
+                {institutionConfig.departments.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
               {fieldErrors.department ? (
                 <p className="mt-1 text-xs text-red-700" role="alert">
                   {fieldErrors.department}
@@ -441,25 +672,45 @@ export function UploadClassifyView() {
                 type="text"
                 value={tagsText}
                 onChange={(e) => setTagsText(e.target.value)}
-                placeholder="SOC-2, Business Continuity, IT Audit"
+                placeholder="NAAC, Workshop, BCA, BrightPath"
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>
 
             <div className="sm:col-span-2">
-              <label
-                htmlFor="evidence-excerpt"
-                className="block text-xs font-medium text-slate-700 mb-1"
-              >
-                Document Text Excerpt (used for AI classification)
+              <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isConfidential || institutionConfig.confidentialLocalOnly}
+                  disabled={institutionConfig.confidentialLocalOnly}
+                  onChange={(e) => setIsConfidential(e.target.checked)}
+                  className="rounded border-slate-300 text-slate-900 focus:ring-blue-600"
+                />
+                <span>
+                  Confidential / Local-Only ML Mode (disables external Gemini API calls; uses local scratch ML & TF-IDF only)
+                </span>
               </label>
+            </div>
+
+            <div className="sm:col-span-2">
+              <div className="flex items-center justify-between mb-1">
+                <label
+                  htmlFor="evidence-excerpt"
+                  className="block text-xs font-medium text-slate-700"
+                >
+                  Editable Extracted Text Preview ({contentExcerpt.length.toLocaleString()} / 20,000 chars)
+                </label>
+                <span className="text-[11px] font-mono text-slate-500">
+                  Method: {extractionMethod}
+                </span>
+              </div>
               <textarea
                 id="evidence-excerpt"
-                rows={4}
+                rows={5}
                 value={contentExcerpt}
-                onChange={(e) => setContentExcerpt(e.target.value)}
-                placeholder="Paste key policy text, audit findings, or executive notes to improve AI criterion mapping accuracy..."
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                onChange={(e) => setContentExcerpt(e.target.value.slice(0, 20000))}
+                placeholder="Extracted PDF/DOCX/XLSX/OCR text appears here automatically. Review or edit before classification..."
+                className="w-full px-3 py-2 text-xs font-mono leading-relaxed border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>
 
@@ -587,62 +838,203 @@ export function UploadClassifyView() {
               </p>
             </div>
           ) : aiResult ? (
-            <div className="space-y-5 border-t border-slate-200 pt-5">
-              {/* Confidence & Department */}
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <span className="text-xs text-slate-500">Alignment Confidence</span>
-                  <p className="mt-1 text-2xl font-bold font-mono tabular-nums text-emerald-700">
-                    {aiResult.confidence}%
-                  </p>
+            <div className="space-y-4 border-t border-slate-200 pt-4">
+              <p className="text-[11px] text-slate-500">
+                All ML/AI outputs below are <span className="font-semibold text-slate-700">suggestions</span>. Staff verify and submit into the pending → verified IQAC workflow.
+              </p>
+
+              {/* Document Type & Model Explainability */}
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-md space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="text-[11px] text-slate-500">Predicted Document Type</span>
+                    <p className="text-sm font-semibold text-slate-900 mt-0.5">
+                      {aiResult.documentClass
+                        ? EVIDENCE_CLASS_LABELS[aiResult.documentClass]
+                        : 'Unclassified'}
+                    </p>
+                  </div>
+                  <span className="text-lg font-bold font-mono tabular-nums text-emerald-700">
+                    {aiResult.documentClassConfidence ?? aiResult.confidence}%
+                  </span>
                 </div>
-                <div>
-                  <span className="text-xs text-slate-500">Suggested Owner</span>
-                  <p className="mt-1.5 text-sm font-medium text-slate-900">
-                    {aiResult.recommendedDepartment}
-                  </p>
+                <div className="text-[11px] text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="font-mono">{aiResult.modelUsed || 'Scratch ML'}</span>
+                  {aiResult.llmFallback ? (
+                    <span className="font-mono font-semibold text-amber-800">
+                      [LLM fallback]
+                    </span>
+                  ) : null}
                 </div>
+                {aiResult.topContributingWords && aiResult.topContributingWords.length > 0 ? (
+                  <div className="pt-1.5 border-t border-slate-200 text-[11px] text-slate-600">
+                    <span className="font-semibold text-slate-800">Top contributing words:</span>{' '}
+                    {aiResult.topContributingWords
+                      .map((w) => `${w.word} (+${w.weight.toFixed(2)})`)
+                      .join(', ')}
+                  </div>
+                ) : null}
               </div>
 
-              {/* Suggested Criteria */}
-              <div className="pt-4 border-t border-slate-200">
-                <h3 className="text-xs font-semibold text-slate-900">
-                  Matched Criteria (Auto-Selected)
-                </h3>
-                <ul className="mt-2 space-y-2">
-                  {aiResult.suggestedCriterionIds.map((cid) => {
-                    const c = activeCriteria.find((item) => item.id === cid);
-                    return (
-                      <li key={cid} className="text-xs text-slate-700">
-                        <span className="font-mono font-semibold text-slate-900">
-                          {c?.code || cid}
-                        </span>{' '}
-                        · {c?.title || 'Matched Criterion'}
+              {/* Top 3 Criteria Suggestions + Second Opinion */}
+              <div className="pt-3 border-t border-slate-200 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold text-slate-900">
+                    Top 3 NAAC Criteria Matches
+                  </h3>
+                  {aiResult.secondOpinionAgreement ? (
+                    <span
+                      className={`text-[11px] font-mono font-semibold ${
+                        aiResult.secondOpinionAgreement === 'agree'
+                          ? 'text-emerald-700'
+                          : aiResult.secondOpinionAgreement === 'disagree'
+                          ? 'text-amber-800'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      Gemini 2nd Opinion:{' '}
+                      {aiResult.secondOpinionAgreement === 'agree'
+                        ? 'Agree'
+                        : aiResult.secondOpinionAgreement === 'disagree'
+                        ? 'Disagree'
+                        : 'Unavailable'}
+                    </span>
+                  ) : null}
+                </div>
+                {aiResult.criterionSuggestions && aiResult.criterionSuggestions.length > 0 ? (
+                  <ul className="space-y-2">
+                    {aiResult.criterionSuggestions.map((sug) => (
+                      <li
+                        key={sug.criterionId}
+                        className="p-2.5 bg-white border border-slate-200 rounded-md text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium text-slate-900">
+                            <span className="font-mono font-semibold">{sug.code}</span> · {sug.title}
+                          </span>
+                          <span className="font-mono font-semibold tabular-nums text-blue-700 shrink-0">
+                            {Math.round(sug.score * 100)}%
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-600 mt-1">{sug.why}</p>
+                        <p className="text-[10px] font-mono text-slate-400 mt-0.5">
+                          Method: {sug.method}
+                        </p>
                       </li>
-                    );
-                  })}
-                </ul>
+                    ))}
+                  </ul>
+                ) : (
+                  <ul className="space-y-1.5">
+                    {aiResult.suggestedCriterionIds.map((cid) => {
+                      const c = activeCriteria.find((item) => item.id === cid);
+                      return (
+                        <li key={cid} className="text-xs text-slate-700">
+                          <span className="font-mono font-semibold text-slate-900">
+                            {c?.code || cid}
+                          </span>{' '}
+                          · {c?.title || 'Matched Criterion'}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </div>
+
+              {/* Extracted Entities (Rule-Based NER + Gemini fallback) */}
+              {aiResult.entities ? (
+                <div className="pt-3 border-t border-slate-200 space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-semibold text-slate-900">Extracted Entities</h3>
+                    <span className="text-[10px] font-mono text-slate-500">
+                      {aiResult.entities.source}
+                    </span>
+                  </div>
+                  <dl className="grid grid-cols-1 gap-1 text-[11px] text-slate-700">
+                    {aiResult.entities.dates.length > 0 ? (
+                      <div>
+                        <dt className="inline font-semibold text-slate-900">Dates: </dt>
+                        <dd className="inline">
+                          {aiResult.entities.dates.join(', ')}
+                          {aiResult.entities.normalizedDates.length > 0
+                            ? ` (ISO: ${aiResult.entities.normalizedDates.join(', ')})`
+                            : ''}
+                        </dd>
+                      </div>
+                    ) : null}
+                    {aiResult.entities.people.length > 0 ? (
+                      <div>
+                        <dt className="inline font-semibold text-slate-900">People: </dt>
+                        <dd className="inline">{aiResult.entities.people.join(', ')}</dd>
+                      </div>
+                    ) : null}
+                    {aiResult.entities.departments.length > 0 ? (
+                      <div>
+                        <dt className="inline font-semibold text-slate-900">Departments: </dt>
+                        <dd className="inline">{aiResult.entities.departments.join(', ')}</dd>
+                      </div>
+                    ) : null}
+                    {aiResult.entities.venues.length > 0 ? (
+                      <div>
+                        <dt className="inline font-semibold text-slate-900">Venues: </dt>
+                        <dd className="inline">{aiResult.entities.venues.join(', ')}</dd>
+                      </div>
+                    ) : null}
+                    {aiResult.entities.organisations.length > 0 ? (
+                      <div>
+                        <dt className="inline font-semibold text-slate-900">Organisations: </dt>
+                        <dd className="inline">{aiResult.entities.organisations.join(', ')}</dd>
+                      </div>
+                    ) : null}
+                    {aiResult.entities.events.length > 0 ? (
+                      <div>
+                        <dt className="inline font-semibold text-slate-900">Events: </dt>
+                        <dd className="inline">{aiResult.entities.events.join(', ')}</dd>
+                      </div>
+                    ) : null}
+                  </dl>
+                </div>
+              ) : null}
+
+              {/* RAKE + TextRank Keywords */}
+              {aiResult.keywords ? (
+                <div className="pt-3 border-t border-slate-200 space-y-1 text-[11px] text-slate-700">
+                  <h3 className="text-xs font-semibold text-slate-900">
+                    Extracted Keywords (RAKE &amp; TextRank)
+                  </h3>
+                  {aiResult.keywords.rake.length > 0 ? (
+                    <p>
+                      <span className="font-semibold text-slate-800">RAKE:</span>{' '}
+                      {aiResult.keywords.rake.join(' · ')}
+                    </p>
+                  ) : null}
+                  {aiResult.keywords.textRank.length > 0 ? (
+                    <p>
+                      <span className="font-semibold text-slate-800">TextRank:</span>{' '}
+                      {aiResult.keywords.textRank.join(' · ')}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
 
               {/* Rationale */}
-              <div className="pt-4 border-t border-slate-200">
+              <div className="pt-3 border-t border-slate-200">
                 <h3 className="text-xs font-semibold text-slate-900">Alignment Rationale</h3>
-                <p className="mt-1.5 text-xs text-slate-700 leading-relaxed">
+                <p className="mt-1 text-xs text-slate-700 leading-relaxed">
                   {aiResult.rationale}
                 </p>
               </div>
 
               {/* Gaps */}
-              <div className="pt-4 border-t border-slate-200">
+              <div className="pt-3 border-t border-slate-200">
                 <h3 className="text-xs font-semibold text-slate-900">
                   Pre-Review Compliance Gaps
                 </h3>
                 {aiResult.gaps.length === 0 ? (
-                  <p className="mt-1.5 text-xs text-emerald-700">
+                  <p className="mt-1 text-xs text-emerald-700">
                     No immediate compliance gaps flagged for peer review.
                   </p>
                 ) : (
-                  <ul className="mt-2 list-disc list-inside space-y-1 text-xs text-amber-800">
+                  <ul className="mt-1.5 list-disc list-inside space-y-1 text-xs text-amber-800">
                     {aiResult.gaps.map((gap, i) => (
                       <li key={i}>{gap}</li>
                     ))}
@@ -650,10 +1042,135 @@ export function UploadClassifyView() {
                 )}
               </div>
 
-              {aiResult.tags.length > 0 ? (
-                <div className="pt-4 border-t border-slate-200 text-xs text-slate-600">
-                  <span className="font-semibold text-slate-900">Extracted Index Terms:</span>{' '}
-                  {aiResult.tags.join(' · ')}
+              {/* Quality Warnings Panel: Duplicates, Isolation Forest Anomalies, Photo Caption & Event Link */}
+              {qualityFlags || photoCaption ? (
+                <div className="pt-3 border-t border-slate-200 space-y-3">
+                  <h3 className="text-xs font-semibold text-slate-900">
+                    Quality Checks (Duplicates, Anomalies &amp; Photo Link)
+                  </h3>
+
+                  {qualityFlags && qualityFlags.isDuplicate ? (
+                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-md space-y-2 text-xs">
+                      <p className="font-semibold text-amber-900">
+                        Potential Duplicate Detected ({qualityFlags.duplicateMatches.length})
+                      </p>
+                      <ul className="space-y-1 text-[11px] text-amber-900">
+                        {qualityFlags.duplicateMatches.map((m) => (
+                          <li key={m.evidenceId}>
+                            <span className="font-medium">{m.title}</span> ({m.fileName}) ·{' '}
+                            <span className="font-mono">
+                              {m.matchType} ({Math.round(m.similarity * 100)}%)
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setQualityFlags((prev) =>
+                              prev ? { ...prev, duplicateResolution: 'not_duplicate' } : prev
+                            )
+                          }
+                          className={`px-2.5 py-1 text-[11px] font-medium rounded border ${
+                            qualityFlags.duplicateResolution === 'not_duplicate'
+                              ? 'bg-slate-900 text-white border-slate-900'
+                              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                          }`}
+                        >
+                          Not a duplicate
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setQualityFlags((prev) =>
+                              prev ? { ...prev, duplicateResolution: 'keep_both' } : prev
+                            )
+                          }
+                          className={`px-2.5 py-1 text-[11px] font-medium rounded border ${
+                            qualityFlags.duplicateResolution === 'keep_both'
+                              ? 'bg-slate-900 text-white border-slate-900'
+                              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                          }`}
+                        >
+                          Keep both
+                        </button>
+                      </div>
+                    </div>
+                  ) : qualityFlags ? (
+                    <p className="text-[11px] text-emerald-700">
+                      No exact (SHA-256) or near-duplicate (MinHash / TF-IDF / dHash) matches found.
+                    </p>
+                  ) : null}
+
+                  {qualityFlags && qualityFlags.isAnomaly ? (
+                    <div className="p-3 bg-red-50 border border-red-200 rounded-md space-y-2 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-red-900">
+                          Quality Anomaly Warning
+                        </span>
+                        <span className="font-mono text-[11px] text-red-800">
+                          iForest {Math.round(qualityFlags.anomalyScore * 100)}%
+                        </span>
+                      </div>
+                      <ul className="list-disc list-inside space-y-1 text-[11px] text-red-900">
+                        {qualityFlags.anomalyReasons.map((r, idx) => (
+                          <li key={idx}>{r}</li>
+                        ))}
+                      </ul>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setQualityFlags((prev) =>
+                            prev
+                              ? { ...prev, anomalyAcknowledged: !prev.anomalyAcknowledged }
+                              : prev
+                          )
+                        }
+                        className={`px-2.5 py-1 text-[11px] font-medium rounded border ${
+                          qualityFlags.anomalyAcknowledged
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-white text-red-800 border-red-300 hover:bg-red-100'
+                        }`}
+                      >
+                        {qualityFlags.anomalyAcknowledged
+                          ? 'Anomaly Acknowledged'
+                          : 'Acknowledge anomaly'}
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {photoCaption ? (
+                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-md space-y-2 text-xs">
+                      <p className="font-semibold text-slate-900">
+                        Photo Classification: <span className="font-mono">{photoType || 'other'}</span>
+                      </p>
+                      <p className="text-[11px] text-slate-700">{photoCaption}</p>
+                      {suggestedEventLinks.length > 0 ? (
+                        <div className="pt-1 space-y-1">
+                          <label
+                            htmlFor="photo-link-event-select"
+                            className="block text-[11px] font-medium text-slate-700"
+                          >
+                            Link Photo to Event Report
+                          </label>
+                          <select
+                            id="photo-link-event-select"
+                            value={linkedEvidenceId}
+                            onChange={(e) => setLinkedEvidenceId(e.target.value)}
+                            className="w-full text-xs bg-white border border-slate-300 rounded px-2 py-1.5"
+                          >
+                            <option value="">-- Do not link --</option>
+                            {suggestedEventLinks.map((sug) => (
+                              <option key={sug.evidenceId} value={sug.evidenceId}>
+                                {sug.title} ({sug.reason})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
             </div>

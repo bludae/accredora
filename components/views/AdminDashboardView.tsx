@@ -212,7 +212,7 @@ export function AdminDashboardView() {
               <div key={std.standardId} className="flex items-center justify-between gap-2">
                 <span className="text-slate-700 truncate">
                   <span className="font-mono font-medium text-slate-900">{std.standardId}</span> ·{' '}
-                  {std.standardTitle.replace(/^Standard \d+:\s*/, '')}
+                  {std.standardTitle.replace(/^(Criterion|Standard)\s+\d+:\s*/i, '')}
                 </span>
                 <span className="font-mono tabular-nums text-slate-600 shrink-0">
                   {std.verifiedArtifacts}/{std.requiredArtifacts}
