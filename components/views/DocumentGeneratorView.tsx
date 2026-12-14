@@ -29,6 +29,7 @@ export function DocumentGeneratorView() {
     can,
     saveGeneratedDoc,
     updateGeneratedDocStatus,
+    institutionConfig,
   } = useWorkspace();
 
   const standards = useMemo(() => {
@@ -55,6 +56,14 @@ export function DocumentGeneratorView() {
   const [genError, setGenError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState<'templates' | 'narrative' | 'builder'>('templates');
+  const [genInfo, setGenInfo] = useState<{
+    engine: 'gemini' | 'local';
+    notice?: string;
+    cited: number;
+    removedUnknown: string[];
+    awaitingVerification: string[];
+  } | null>(null);
+  const [exportingDocx, setExportingDocx] = useState(false);
 
   const scopedCriteria = useMemo(() => {
     const list =
@@ -66,10 +75,19 @@ export function DocumentGeneratorView() {
 
   const scopedEvidence = useMemo(() => {
     const critIdSet = new Set(scopedCriteria.map((sc) => sc.criterion.id));
+    // Rejected and archived evidence must never be offered as support for a NAAC claim.
     return evidence.filter(
-      (ev) => ev.status !== 'archived' && ev.criterionIds.some((cid) => critIdSet.has(cid))
+      (ev) =>
+        ev.status !== 'archived' &&
+        ev.status !== 'rejected' &&
+        ev.criterionIds.some((cid) => critIdSet.has(cid))
     );
   }, [evidence, scopedCriteria]);
+
+  const scopedVerifiedCount = useMemo(
+    () => scopedEvidence.filter((ev) => ev.status === 'verified').length,
+    [scopedEvidence]
+  );
 
   const activeSavedDoc = useMemo(
     () => generatedDocs.find((d) => d.id === activeDocId) || null,
@@ -86,10 +104,12 @@ export function DocumentGeneratorView() {
     setSelectedStandardId(found.standardId);
     setDocumentType(found.documentType);
     setGenError(null);
+    setGenInfo(null);
   };
 
   const handleGenerate = async () => {
     setGenError(null);
+    setGenInfo(null);
     setGenerating(true);
     try {
       const standardTitle =
@@ -109,12 +129,14 @@ export function DocumentGeneratorView() {
           cycleName: submission.cycleName,
           accreditingBody: submission.accreditingBody,
           additionalInstructions,
+          confidentialLocalOnly: institutionConfig.confidentialLocalOnly,
           criteria: scopedCriteria.map((sc) => ({
             code: sc.criterion.code,
             title: sc.criterion.title,
             description: sc.criterion.description,
             requiredCount: sc.criterion.requiredCount,
             verifiedCount: sc.verifiedCount,
+            isPlaceholder: sc.criterion.isPlaceholder,
           })),
           evidence: scopedEvidence.map((ev) => ({
             id: ev.id,
@@ -138,7 +160,15 @@ export function DocumentGeneratorView() {
       setActiveDocId(null);
       setDraftTitle(data.title || `${standardTitle} Draft`);
       setDraftMarkdown(data.contentMarkdown || '');
-      setDraftCitedIds(scopedEvidence.map((e) => e.id));
+      // Only evidence the text actually cites (checked on the server) counts as cited.
+      setDraftCitedIds(Array.isArray(data.citedEvidenceIds) ? data.citedEvidenceIds : []);
+      setGenInfo({
+        engine: data.engine === 'gemini' ? 'gemini' : 'local',
+        notice: data.notice,
+        cited: data.citationCheck?.cited ?? 0,
+        removedUnknown: data.citationCheck?.removedUnknown ?? [],
+        awaitingVerification: data.citationCheck?.awaitingVerification ?? [],
+      });
       setViewMode('preview');
     } catch (error) {
       setGenError(
@@ -179,6 +209,42 @@ export function DocumentGeneratorView() {
       .replace(/[^a-z0-9]+/g, '-')}.md`;
     link.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadDocx = async () => {
+    if (!draftMarkdown.trim()) return;
+    setExportingDocx(true);
+    setGenError(null);
+    try {
+      const res = await fetch('/api/documents/narrative-docx', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: draftTitle,
+          markdown: draftMarkdown,
+          institutionName: INSTITUTION_NAME,
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setGenError(data.error || 'Could not create the Word document.');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${(draftTitle || 'accredora-criterion-document')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .slice(0, 80)}.docx`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setGenError(err instanceof Error ? err.message : 'Could not create the Word document.');
+    } finally {
+      setExportingDocx(false);
+    }
   };
 
   const handleCopy = async () => {
@@ -294,10 +360,10 @@ export function DocumentGeneratorView() {
                 onChange={(e) => setDocumentType(e.target.value as DocumentType)}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
               >
-                <option value="self_assessment">Self-Assessment Assurance Argument</option>
-                <option value="criterion_narrative">Criterion-by-Criterion Narrative</option>
-                <option value="gap_remediation">Gap Analysis & Remediation Plan</option>
-                <option value="executive_summary">Executive Readiness Summary</option>
+                <option value="self_assessment">SSR criterion section (qualitative metrics)</option>
+                <option value="criterion_narrative">Metric-wise evidence narrative</option>
+                <option value="gap_remediation">Evidence gap analysis &amp; action plan</option>
+                <option value="executive_summary">Executive readiness summary</option>
               </select>
             </div>
 
@@ -313,16 +379,24 @@ export function DocumentGeneratorView() {
                 rows={3}
                 value={additionalInstructions}
                 onChange={(e) => setAdditionalInstructions(e.target.value)}
-                placeholder="e.g., Emphasize longitudinal IPEDS retention gains and board fiduciary oversight..."
+                placeholder="e.g., Mention the NSS extension activities and keep the tone suitable for the peer team visit."
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>
 
-            <div className="text-xs text-slate-600 pt-2 border-t border-slate-200 flex items-center justify-between">
-              <span>Linked Repository Sources</span>
-              <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                {scopedEvidence.length} artifacts · {scopedCriteria.length} criteria
-              </span>
+            <div className="text-xs text-slate-600 pt-2 border-t border-slate-200 space-y-1">
+              <div className="flex items-center justify-between">
+                <span>Evidence the draft can cite</span>
+                <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                  {scopedVerifiedCount} verified · {scopedEvidence.length - scopedVerifiedCount} awaiting
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                {scopedCriteria.length} metric(s) in scope. Rejected evidence is never used.{' '}
+                {institutionConfig.confidentialLocalOnly
+                  ? 'Local-Only Mode: the draft is written on the server without Gemini.'
+                  : 'Falls back to a local draft if Gemini is unavailable.'}
+              </p>
             </div>
 
             {can('generate_documents') ? (
@@ -422,6 +496,15 @@ export function DocumentGeneratorView() {
               </button>
               <button
                 type="button"
+                onClick={handleDownloadDocx}
+                disabled={exportingDocx || !draftMarkdown.trim()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100 whitespace-nowrap disabled:opacity-50"
+              >
+                {exportingDocx ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                <span>Export .docx</span>
+              </button>
+              <button
+                type="button"
                 onClick={handleDownloadMarkdown}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100 whitespace-nowrap"
               >
@@ -461,6 +544,35 @@ export function DocumentGeneratorView() {
                 <p className="font-semibold">Generation Error</p>
                 <p className="mt-0.5">{genError}</p>
               </div>
+            </div>
+          ) : null}
+
+          {genInfo && !generating ? (
+            <div className="mx-6 mt-4 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                    genInfo.engine === 'gemini'
+                      ? 'bg-violet-100 text-violet-800'
+                      : 'bg-emerald-100 text-emerald-800'
+                  }`}
+                >
+                  {genInfo.engine === 'gemini' ? 'Written by Gemini' : 'Written locally (no external AI)'}
+                </span>
+                <span>
+                  Citation check: {genInfo.cited} evidence item(s) cited, all matched to repository files
+                  {genInfo.removedUnknown.length
+                    ? `; ${genInfo.removedUnknown.length} invented reference(s) removed (${genInfo.removedUnknown.join(', ')})`
+                    : ''}
+                  .
+                </span>
+              </div>
+              {genInfo.awaitingVerification.length ? (
+                <p className="text-amber-800">
+                  {genInfo.awaitingVerification.join(', ')} cite evidence still awaiting verification. Verify it before finalising.
+                </p>
+              ) : null}
+              {genInfo.notice ? <p className="text-slate-500">{genInfo.notice}</p> : null}
             </div>
           ) : null}
 
