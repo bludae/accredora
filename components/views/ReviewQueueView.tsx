@@ -166,8 +166,8 @@ export function ReviewQueueView() {
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="IQAC Review Queue & Model Feedback Loop"
-        description="Review low-confidence predictions, LLM fallbacks, and quality warnings. Every reviewer correction is saved as a labelled training sample for retraining in Model Lab."
+        title="Review & Verify"
+        description="Files the system was unsure about or that have quality warnings. Verify them or return them to staff. Your corrections are saved as training data for the ML models."
         action={
           can('manage_ml_models') ? (
             <button

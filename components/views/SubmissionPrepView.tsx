@@ -308,8 +308,8 @@ export function SubmissionPrepView() {
   return (
     <div className="space-y-8">
       <SectionHeader
-        title="NAAC Submission Preparation & Evidence Package"
-        description={`${submission.cycleName} · ${submission.accreditingBody} · Target ${formatShortDate(submission.targetDate)}`}
+        title="NAAC Submission"
+        description={`Final checks before filing with ${submission.accreditingBody}, and the ZIP package of all evidence. Target date: ${formatShortDate(submission.targetDate)}.`}
         action={
           <button
             type="button"
@@ -611,12 +611,12 @@ export function SubmissionPrepView() {
                       checked={checked}
                       disabled={disabled}
                       onChange={() => toggleSubmissionChecklist(item.id)}
-                      className="mt-1 rounded border-slate-300 text-slate-900 focus:ring-brand-600"
+                      className="mt-1 rounded border-slate-300 accent-emerald-600 focus:ring-brand-600"
                     />
                     <span className="min-w-0">
                       <span
                         className={`block text-sm font-medium ${
-                          checked ? 'text-slate-500 line-through' : 'text-slate-900'
+                          checked ? 'text-emerald-800' : 'text-slate-900'
                         }`}
                       >
                         {item.label}

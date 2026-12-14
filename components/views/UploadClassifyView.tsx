@@ -18,6 +18,7 @@ import {
 } from '@/lib/firebase';
 import { formatFileSize, validateEvidenceInput } from '@/lib/accreditation';
 import { SAMPLE_UPLOAD_DOCUMENTS } from '@/lib/seed-data';
+import { suggestDocumentTitle } from '@/lib/ml/heading-rules';
 import { SectionHeader } from '../ui/Primitives';
 import {
   EVIDENCE_CLASS_LABELS,
@@ -38,6 +39,8 @@ export function UploadClassifyView() {
     setActiveSection,
   } = useWorkspace();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  /** Title the app filled in from the file name; replaced by a better one from the text. */
+  const autoTitleRef = useRef<string>('');
 
   const [isDragging, setIsDragging] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -97,6 +100,7 @@ export function UploadClassifyView() {
         .replace(/\.[^/.]+$/, '')
         .replace(/[-_]+/g, ' ')
         .trim();
+      autoTitleRef.current = derivedTitle;
       setTitle(derivedTitle);
     }
     setFieldErrors((prev) => ({ ...prev, fileName: '' }));
@@ -122,6 +126,16 @@ export function UploadClassifyView() {
       setDHash(typeof data.dHash === 'string' ? data.dHash : undefined);
       if (typeof data.extractedText === 'string') {
         setContentExcerpt(data.extractedText.slice(0, 20000));
+        // Prefer the document's own title ("Event: National Seminar on ...") over the file name,
+        // but never overwrite a title the user typed.
+        const fromText = suggestDocumentTitle(data.extractedText);
+        if (fromText) {
+          setTitle((prev) => {
+            if (prev.trim() && prev !== autoTitleRef.current) return prev;
+            autoTitleRef.current = fromText;
+            return fromText;
+          });
+        }
         if (!summary.trim() && data.extractedText.trim().length > 20) {
           setSummary(data.extractedText.trim().slice(0, 380));
         }
@@ -433,7 +447,7 @@ export function UploadClassifyView() {
               onClick={() => setActiveSection('repository')}
               className="mt-4 px-4 py-2 text-sm font-medium btn-primary rounded-md"
             >
-              Open Document Repository
+              Open Evidence Library
             </button>
           </div>
         </div>
@@ -444,17 +458,8 @@ export function UploadClassifyView() {
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="Upload & AI Evidence Classification"
-        description="Drop institutional documents to automatically analyze criterion alignment, identify compliance gaps, and index artifacts into the repository."
-        action={
-          <button
-            type="button"
-            onClick={() => setActiveSection('repository')}
-            className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors whitespace-nowrap"
-          >
-            View Repository
-          </button>
-        }
+        title="Upload Evidence"
+        description="Add a circular, report, certificate, minutes or photo. ACCREDORA reads it, suggests its type and NAAC criterion, and you check and save it."
       />
 
       {lastSavedTitle ? (
@@ -462,7 +467,7 @@ export function UploadClassifyView() {
           <div className="flex items-center gap-2.5 text-sm text-emerald-900">
             <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
             <span>
-              <strong>{lastSavedTitle}</strong> has been indexed and logged in the audit trail.
+              <strong>{lastSavedTitle}</strong> was saved to the Evidence Library.
             </span>
           </div>
           <button
@@ -470,7 +475,7 @@ export function UploadClassifyView() {
             onClick={() => setActiveSection('repository')}
             className="text-xs font-semibold text-emerald-800 hover:text-emerald-950 underline whitespace-nowrap"
           >
-            Inspect in Repository
+            Open in Evidence Library
           </button>
         </div>
       ) : null}
@@ -587,11 +592,11 @@ export function UploadClassifyView() {
             ) : null}
 
             {/* Sample Document Loaders */}
-            <div className="mt-3">
-              <p className="text-xs text-slate-500 mb-1.5">
-                Or load a Don Bosco College, Mampetta demo document to test extraction & classification:
-              </p>
-              <div className="flex flex-wrap gap-2">
+            <details className="mt-3 group">
+              <summary className="text-xs text-slate-500 hover:text-slate-800 cursor-pointer select-none">
+                No file at hand? Try a demo document
+              </summary>
+              <div className="flex flex-wrap gap-2 mt-2">
                 {SAMPLE_UPLOAD_DOCUMENTS.map((sample) => (
                   <button
                     key={sample.fileName}
@@ -604,7 +609,7 @@ export function UploadClassifyView() {
                   </button>
                 ))}
               </div>
-            </div>
+            </details>
           </div>
 
           {/* Document Metadata Fields */}
@@ -690,7 +695,7 @@ export function UploadClassifyView() {
                   className="rounded border-slate-300 text-slate-900 focus:ring-brand-600"
                 />
                 <span>
-                  Confidential / Local-Only ML Mode (disables external Gemini API calls; uses local scratch ML & TF-IDF only)
+                  Private file: don&apos;t send it to Gemini (only the college&apos;s own ML models read it)
                 </span>
               </label>
             </div>
@@ -701,7 +706,7 @@ export function UploadClassifyView() {
                   htmlFor="evidence-excerpt"
                   className="block text-xs font-medium text-slate-700"
                 >
-                  Editable Extracted Text Preview ({contentExcerpt.length.toLocaleString()} / 20,000 chars)
+                  Text read from the file (you can correct it) · {contentExcerpt.length.toLocaleString()} / 20,000 characters
                 </label>
                 <span className="text-[11px] font-mono text-slate-500">
                   Method: {extractionMethod}
@@ -723,7 +728,7 @@ export function UploadClassifyView() {
                   htmlFor="evidence-summary"
                   className="block text-xs font-medium text-slate-700"
                 >
-                  Repository Executive Summary
+                  Short summary
                 </label>
                 <button
                   type="button"
@@ -736,7 +741,7 @@ export function UploadClassifyView() {
                   ) : (
                     <Sparkles className="w-3.5 h-3.5" />
                   )}
-                  <span>{classifying ? 'Analyzing Document...' : 'Run AI Classification'}</span>
+                  <span>{classifying ? 'Reading…' : 'Suggest type & criterion'}</span>
                 </button>
               </div>
               <textarea
@@ -747,7 +752,7 @@ export function UploadClassifyView() {
                   setSummary(e.target.value);
                   setFieldErrors((p) => ({ ...p, summary: '' }));
                 }}
-                placeholder="Concise summary of what this artifact proves for accreditation reviewers..."
+                placeholder="One or two lines on what this file shows, e.g. 'Circular for the national seminar on AI in Education, 14 Feb 2026'"
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-600"
               />
               {fieldErrors.summary ? (
@@ -810,10 +815,10 @@ export function UploadClassifyView() {
         <section className="lg:col-span-5 card p-6 space-y-5">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              AI Classification Results
+              What ACCREDORA found
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Automated standard alignment, confidence calibration, and pre-submission gap detection
+              Suggested document type and NAAC criterion, plus any problems to fix before saving
             </p>
           </div>
 
@@ -834,23 +839,23 @@ export function UploadClassifyView() {
             <div className="py-12 text-center space-y-3 border-t border-slate-200">
               <Loader2 className="w-6 h-6 text-brand-700 animate-spin mx-auto" />
               <p className="text-sm font-medium text-slate-900">
-                Evaluating document against {activeCriteria.length} active criteria
+                Comparing the file with {activeCriteria.length} NAAC indicators
               </p>
               <p className="text-xs text-slate-500">
-                Extracting compliance rationale, tags, and potential reviewer gaps...
+                Finding its type, names, dates and any problems…
               </p>
             </div>
           ) : aiResult ? (
             <div className="space-y-4 border-t border-slate-200 pt-4">
               <p className="text-[11px] text-slate-500">
-                All ML/AI outputs below are <span className="font-semibold text-slate-700">suggestions</span>. Staff verify and submit into the pending → verified IQAC workflow.
+                These are <span className="font-semibold text-slate-700">suggestions</span>. Check them, then save; the IQAC verifies the file afterwards.
               </p>
 
               {/* Document Type & Model Explainability */}
               <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-md space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <span className="text-[11px] text-slate-500">Predicted Document Type</span>
+                    <span className="text-[11px] text-slate-500">Document type</span>
                     <p className="text-sm font-semibold text-slate-900 mt-0.5">
                       {aiResult.documentClass
                         ? EVIDENCE_CLASS_LABELS[aiResult.documentClass]
@@ -943,11 +948,16 @@ export function UploadClassifyView() {
                 )}
               </div>
 
+              <details className="pt-3 border-t border-slate-200 group/ml">
+                <summary className="text-xs font-semibold text-slate-700 hover:text-slate-900 cursor-pointer select-none">
+                  How the AI decided (names, dates, keywords, reasoning)
+                </summary>
+                <div className="mt-2 space-y-3">
               {/* Extracted Entities (Rule-Based NER + Gemini fallback) */}
               {aiResult.entities ? (
-                <div className="pt-3 border-t border-slate-200 space-y-1.5 text-xs">
+                <div className="space-y-1.5 text-xs">
                   <div className="flex items-center justify-between">
-                    <h3 className="font-semibold text-slate-900">Extracted Entities</h3>
+                    <h3 className="font-semibold text-slate-900">Names, dates and places (NER)</h3>
                     <span className="text-[10px] font-mono text-slate-500">
                       {aiResult.entities.source}
                     </span>
@@ -1002,7 +1012,7 @@ export function UploadClassifyView() {
               {aiResult.keywords ? (
                 <div className="pt-3 border-t border-slate-200 space-y-1 text-[11px] text-slate-700">
                   <h3 className="text-xs font-semibold text-slate-900">
-                    Extracted Keywords (RAKE &amp; TextRank)
+                    Keywords (RAKE &amp; TextRank)
                   </h3>
                   {aiResult.keywords.rake.length > 0 ? (
                     <p>
@@ -1021,20 +1031,22 @@ export function UploadClassifyView() {
 
               {/* Rationale */}
               <div className="pt-3 border-t border-slate-200">
-                <h3 className="text-xs font-semibold text-slate-900">Alignment Rationale</h3>
+                <h3 className="text-xs font-semibold text-slate-900">Reasoning</h3>
                 <p className="mt-1 text-xs text-slate-700 leading-relaxed">
                   {aiResult.rationale}
                 </p>
               </div>
+                </div>
+              </details>
 
               {/* Gaps */}
               <div className="pt-3 border-t border-slate-200">
                 <h3 className="text-xs font-semibold text-slate-900">
-                  Pre-Review Compliance Gaps
+                  Things to check
                 </h3>
                 {aiResult.gaps.length === 0 ? (
                   <p className="mt-1 text-xs text-emerald-700">
-                    No immediate compliance gaps flagged for peer review.
+                    Nothing missing was found.
                   </p>
                 ) : (
                   <ul className="mt-1.5 list-disc list-inside space-y-1 text-xs text-amber-800">

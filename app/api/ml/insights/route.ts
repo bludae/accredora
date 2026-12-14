@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ThinkingLevel } from '@google/genai';
-import { ACCREDORA_AI_MODEL, getGeminiClient } from '@/lib/gemini';
+import { ACCREDORA_AI_MODEL, getGeminiClient, withTimeout } from '@/lib/gemini';
 import { TfIdfVectorizer } from '@/lib/ml/tfidf';
 import { computeElbowCurve, pcaProject2D, runKMeans } from '@/lib/ml/kmeans-pca';
 import { runLdaGibbs } from '@/lib/ml/lda';
@@ -158,7 +158,7 @@ export async function POST(req: NextRequest) {
     } else {
       try {
         const ai = getGeminiClient();
-        const res = await ai.models.generateContent({
+        const res = await withTimeout(ai.models.generateContent({
           model: ACCREDORA_AI_MODEL,
           contents: `Write a crisp 3-4 sentence NAAC executive abstractive summary for Don Bosco College, Mampetta based ONLY on the following evidence text:\n\n${summarySourceText.slice(0, 8000)}`,
           config: {
@@ -166,7 +166,7 @@ export async function POST(req: NextRequest) {
               'You are an IQAC accreditation analyst for Don Bosco College, Mampetta, Kozhikode. Produce a concise, strictly factual abstractive summary without inventing metrics.',
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           },
-        });
+        }), 45_000);
         abstractiveSummary = (res.text ?? '').trim();
       } catch (err) {
         console.warn('Abstractive summary unavailable:', err);

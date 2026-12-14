@@ -79,20 +79,8 @@ export function CompletenessView() {
   return (
     <div className="space-y-8">
       <SectionHeader
-        title="Evidence Completeness & Gap Analysis"
-        description="Track verified evidence coverage against institutional quotas across every accreditation standard and surface missing deliverables."
-        action={
-          can('upload_evidence') ? (
-            <button
-              type="button"
-              onClick={() => setActiveSection('upload')}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-900 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors transition-colors whitespace-nowrap"
-            >
-              <UploadCloud className="w-4 h-4" />
-              <span>Close Evidence Gap</span>
-            </button>
-          ) : null
-        }
+        title="Progress & Gaps"
+        description="How many verified records each NAAC criterion has, against how many it needs. Rows in red still need evidence."
       />
 
       {/* 4-Column Summary Strip */}
@@ -255,7 +243,7 @@ export function CompletenessView() {
                 <th className="py-2.5 px-4">Assignee</th>
                 <th className="py-2.5 px-4 text-right">Verified</th>
                 <th className="py-2.5 px-4 text-right">In Review</th>
-                <th className="py-2.5 px-4 text-right">Gap</th>
+                <th className="py-2.5 px-4 text-right">Still needed</th>
                 <th className="py-2.5 px-4">Target Date</th>
                 <th className="py-2.5 px-6">State</th>
               </tr>
@@ -281,8 +269,12 @@ export function CompletenessView() {
                   <td className="py-3.5 px-4 text-right font-mono text-xs tabular-nums text-amber-700">
                     {row.inReviewCount}
                   </td>
-                  <td className="py-3.5 px-4 text-right font-mono text-xs tabular-nums font-semibold text-slate-900">
-                    {row.missingCount > 0 ? `-${row.missingCount}` : '0'}
+                  <td
+                    className={`py-3.5 px-4 text-right font-mono text-xs tabular-nums font-semibold ${
+                      row.missingCount > 0 ? 'text-rose-700' : 'text-emerald-700'
+                    }`}
+                  >
+                    {row.missingCount > 0 ? row.missingCount : 'None'}
                   </td>
                   <td className="py-3.5 px-4 font-mono text-xs text-slate-600 whitespace-nowrap tabular-nums">
                     {formatShortDate(row.criterion.dueDate)}

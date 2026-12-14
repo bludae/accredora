@@ -207,8 +207,8 @@ export function ModelLabView() {
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="ML Model Lab (From-Scratch Classifiers)"
-        description="Train and benchmark Multinomial Naive Bayes, Logistic Regression (SGD), Linear SVM (Pegasos), and Cosine k-NN on Don Bosco College NAAC evidence."
+        title="ML Model Lab"
+        description="Train and compare the four document-type classifiers written from scratch: Naive Bayes, Logistic Regression, Linear SVM and k-Nearest Neighbours."
         action={
           <div className="flex flex-wrap items-center gap-2">
             {serializedJson ? (

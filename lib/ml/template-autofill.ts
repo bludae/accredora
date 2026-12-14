@@ -285,13 +285,39 @@ function linesUnderHeading(text: string, heading: RegExp): string[] {
   const start = lines.findIndex((l) => heading.test(l));
   if (start === -1) return [];
   const out: string[] = [];
+  let sawListItem = false;
   for (const line of lines.slice(start + 1)) {
     if (!line) break;
-    if (extractKeyValueLines(line).length > 0 && !/^(\d{1,2}[.)]|[-•*])\s/.test(line)) break;
+    const isListItem = /^(\d{1,2}[.)]|[-•*])\s/.test(line);
+    if (extractKeyValueLines(line).length > 0 && !isListItem) break;
+    // Once a numbered/bulleted list has started, the first plain line ends it
+    // ("All students are directed to attend." or "Principal" after the objectives).
+    if (sawListItem && !isListItem) break;
+    sawListItem = sawListItem || isListItem;
     out.push(line.replace(/^(\d{1,2}[.)]|[-•*])\s+/, ''));
     if (out.length >= 8) break;
   }
   return out;
+}
+
+/**
+ * Joins a line that PDF wrapping split off its sentence back onto the line before it:
+ * "…, National Institute" + "of Technology Calicut". Only lines that start with a
+ * lowercase word are joined, and never onto a line that ends a sentence.
+ */
+export function joinWrappedLines(text: string): string {
+  const lines = text.split('\n');
+  const out: string[] = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    const prev = out.length ? out[out.length - 1] : '';
+    if (/^[a-z]/.test(trimmed) && prev.trim() && !/[.:;!?]\s*$/.test(prev)) {
+      out[out.length - 1] = `${prev.trimEnd()} ${trimmed}`;
+    } else {
+      out.push(line);
+    }
+  }
+  return out.join('\n');
 }
 
 function sourceOf(value: string, sources: AutofillSource[]): string {
@@ -315,7 +341,7 @@ export function suggestTemplateValues(
   // reads the text (clean PDF/Word text passes through unchanged).
   const usable = sources
     .filter((s) => s && typeof s.text === 'string' && s.text.trim().length > 0)
-    .map((s) => ({ ...s, text: cleanExtractedText(s.text).text }))
+    .map((s) => ({ ...s, text: joinWrappedLines(cleanExtractedText(s.text).text) }))
     .filter((s) => s.text.length > 0);
   if (usable.length === 0) return [];
 
@@ -337,6 +363,8 @@ export function suggestTemplateValues(
         if (score < 0.5 || score <= bestScore) continue;
         const value = normaliseValueForField(field, role, pair.value);
         if (!value) continue;
+        // A narrative needs real sentences; "Report Notes – National Seminar on AI" is a heading.
+        if (role === 'narrative' && value.split(/\s+/).length < 12) continue;
         bestScore = score;
         found = {
           fieldName: field.name,

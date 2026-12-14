@@ -126,8 +126,8 @@ export function RepositoryView() {
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="Evidence Document Repository"
-        description="Central institutional archive of accreditation evidence artifacts, AI criterion mappings, and verification records."
+        title="Evidence Library"
+        description="Every uploaded file with its NAAC criterion and status. Open a file to see its details or change its status."
         action={
           <button
             type="button"

@@ -247,8 +247,8 @@ export function CriteriaManagementView() {
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="NAAC Criteria & Indicator Management"
-        description="Configure Don Bosco College, Mampetta NAAC criteria, evidence quotas, keyword hints for semantic mapping, and department ownership."
+        title="Criteria Setup"
+        description="Add or edit NAAC indicators: how many records each needs, who is responsible, its due date, and keywords that help match uploads to it."
         action={
           <div className="flex flex-wrap items-center gap-2">
             <button

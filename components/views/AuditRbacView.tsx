@@ -63,8 +63,8 @@ export function AuditRbacView() {
   return (
     <div className="space-y-8">
       <SectionHeader
-        title="Activity Audit Logs & Role-Based Access Control"
-        description="Monitor real-time immutable compliance events across the institution and govern role privileges for Administrators, Staff, and External Reviewers."
+        title="Audit Log"
+        description="A record of every upload, verification and change, and a table of what each role (Admin, Staff, Reviewer) is allowed to do."
         action={
           <button
             type="button"

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Type, ThinkingLevel } from '@google/genai';
-import { ACCREDORA_AI_MODEL, getGeminiClient } from '@/lib/gemini';
+import { ACCREDORA_AI_MODEL, getGeminiClient, withTimeout } from '@/lib/gemini';
 import { predictDocumentClass } from '@/lib/ml/classifier-service';
+import { classifyByHeading } from '@/lib/ml/heading-rules';
 import { extractEntitiesRuleBased } from '@/lib/ml/ner';
 import { extractRakeKeywords, extractTextRankKeywords } from '@/lib/ml/keywords';
 import { rankCriteriaForDocument, type CriterionEmbedInput } from '@/lib/ml/embeddings';
@@ -56,6 +57,9 @@ export async function POST(req: NextRequest) {
     }
 
     const combinedText = [title, fileName, department, contentExcerpt].filter(Boolean).join('\n');
+    // Keywords and entities come from the document itself, not from its file name
+    // ("01-circular-national-seminar.pdf" is not a keyword).
+    const documentText = [title, contentExcerpt].filter(Boolean).join('\n');
 
     // 1. Active scratch ML document classifier + explainability words
     const mlPred = predictDocumentClass(combinedText, activeModelId);
@@ -65,8 +69,21 @@ export async function POST(req: NextRequest) {
     let llmFallback = false;
     const topContributingWords = mlPred.topContributingWords;
 
+    // 1b. When the model is unsure, read the document's own heading ("CIRCULAR No.",
+    //     "MEMORANDUM OF UNDERSTANDING", "Minutes of ...") before asking Gemini.
+    let headingRuleCue: string | undefined;
+    if (mlPred.confidence < confidenceThreshold) {
+      const heading = classifyByHeading(title, contentExcerpt);
+      if (heading) {
+        documentClass = heading.label;
+        documentClassConfidence = Math.max(documentClassConfidence, 80);
+        modelUsed = `${mlPred.modelName} + heading rules`;
+        headingRuleCue = heading.cue;
+      }
+    }
+
     // 2. Rule-based NER (Appendix B college entities + Indian date formats)
-    const entities: ExtractedEntities = extractEntitiesRuleBased(combinedText, {
+    const entities: ExtractedEntities = extractEntitiesRuleBased(documentText || combinedText, {
       departments: adminDepartments,
       venues: adminVenues,
       organisations: adminOrgs,
@@ -74,8 +91,8 @@ export async function POST(req: NextRequest) {
 
     // 3. RAKE and TextRank keywords from scratch
     const keywords = {
-      rake: extractRakeKeywords(combinedText, 8),
-      textRank: extractTextRankKeywords(combinedText, 8),
+      rake: extractRakeKeywords(documentText || combinedText, 8),
+      textRank: extractTextRankKeywords(documentText || combinedText, 8),
     };
 
     // 4. Criteria mapping via Gemini embeddings (cosine similarity) with automatic TF-IDF fallback
@@ -94,7 +111,9 @@ export async function POST(req: NextRequest) {
         suggestedCriterionIds: primarySuggestedIds.length > 0 ? primarySuggestedIds : [criteria[0].id],
         confidence: documentClassConfidence,
         summary: `Local-only classification for "${title || fileName}" (${mlPred.modelName}, confidence ${documentClassConfidence}%). External Gemini calls skipped for confidentiality.`,
-        rationale: `Predicted locally as ${documentClass} via ${mlPred.modelName}. Top criteria ranked via local TF-IDF cosine similarity.`,
+        rationale: headingRuleCue
+          ? `The ML model was unsure (${Math.round(mlPred.confidence * 100)}%), so the type was read from the heading "${headingRuleCue}". Top criteria ranked via local TF-IDF cosine similarity.`
+          : `Predicted locally as ${documentClass} via ${mlPred.modelName}. Top criteria ranked via local TF-IDF cosine similarity.`,
         tags: [...keywords.textRank.slice(0, 3), ...keywords.rake.slice(0, 2)].slice(0, 5),
         gaps:
           documentClassConfidence < Math.round(confidenceThreshold * 100)
@@ -116,7 +135,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 5. Gemini second opinion (zero-shot criteria mapping + LLM fallback if below threshold + sparse NER enrichment)
-    const needsClassFallback = mlPred.confidence < confidenceThreshold;
+    const needsClassFallback = mlPred.confidence < confidenceThreshold && !headingRuleCue;
     const needsNerFallback =
       entities.dates.length === 0 &&
       entities.people.length === 0 &&
@@ -165,7 +184,7 @@ INSTRUCTIONS:
 3. Provide calibrated alignment confidence (0-100), a 2-3 sentence NAAC executive summary, rationale, 2-5 concise tags, 0-3 compliance gaps, and recommended department.
 ${needsNerFallback ? '4. Also extract any dates, venues, people, organisations, or event names missed by regex NER.' : ''}`;
 
-      const response = await ai.models.generateContent({
+      const response = await withTimeout(ai.models.generateContent({
         model: ACCREDORA_AI_MODEL,
         contents: prompt,
         config: {
@@ -202,7 +221,7 @@ ${needsNerFallback ? '4. Also extract any dates, venues, people, organisations, 
             ],
           },
         },
-      });
+      }), 45_000);
 
       const rawText = (response.text ?? '').trim();
       if (rawText) {
@@ -283,6 +302,9 @@ ${needsNerFallback ? '4. Also extract any dates, venues, people, organisations, 
       console.warn('Gemini second opinion unavailable; returning local ML + embedding results:', geminiErr);
       secondOpinionAgreement = 'unavailable';
       secondOpinionRationale = 'Gemini second opinion temporarily unavailable; showing local ML + similarity results.';
+    }
+    if (headingRuleCue && !llmFallback) {
+      rationale = `The ML model was unsure (${Math.round(mlPred.confidence * 100)}%), so the type was read from the heading "${headingRuleCue}". ${rationale}`;
     }
 
     const finalCriterionIds =
