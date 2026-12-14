@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import {
   Sparkles,
   Download,
@@ -29,6 +30,7 @@ export function DocumentGeneratorView() {
     can,
     saveGeneratedDoc,
     updateGeneratedDocStatus,
+    institutionConfig,
   } = useWorkspace();
 
   const standards = useMemo(() => {
@@ -55,6 +57,14 @@ export function DocumentGeneratorView() {
   const [genError, setGenError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState<'templates' | 'narrative' | 'builder'>('templates');
+  const [genInfo, setGenInfo] = useState<{
+    engine: 'gemini' | 'local';
+    notice?: string;
+    cited: number;
+    removedUnknown: string[];
+    awaitingVerification: string[];
+  } | null>(null);
+  const [exportingDocx, setExportingDocx] = useState(false);
 
   const scopedCriteria = useMemo(() => {
     const list =
@@ -66,10 +76,19 @@ export function DocumentGeneratorView() {
 
   const scopedEvidence = useMemo(() => {
     const critIdSet = new Set(scopedCriteria.map((sc) => sc.criterion.id));
+    // Rejected and archived evidence must never be offered as support for a NAAC claim.
     return evidence.filter(
-      (ev) => ev.status !== 'archived' && ev.criterionIds.some((cid) => critIdSet.has(cid))
+      (ev) =>
+        ev.status !== 'archived' &&
+        ev.status !== 'rejected' &&
+        ev.criterionIds.some((cid) => critIdSet.has(cid))
     );
   }, [evidence, scopedCriteria]);
+
+  const scopedVerifiedCount = useMemo(
+    () => scopedEvidence.filter((ev) => ev.status === 'verified').length,
+    [scopedEvidence]
+  );
 
   const activeSavedDoc = useMemo(
     () => generatedDocs.find((d) => d.id === activeDocId) || null,
@@ -86,10 +105,12 @@ export function DocumentGeneratorView() {
     setSelectedStandardId(found.standardId);
     setDocumentType(found.documentType);
     setGenError(null);
+    setGenInfo(null);
   };
 
   const handleGenerate = async () => {
     setGenError(null);
+    setGenInfo(null);
     setGenerating(true);
     try {
       const standardTitle =
@@ -109,12 +130,14 @@ export function DocumentGeneratorView() {
           cycleName: submission.cycleName,
           accreditingBody: submission.accreditingBody,
           additionalInstructions,
+          confidentialLocalOnly: institutionConfig.confidentialLocalOnly,
           criteria: scopedCriteria.map((sc) => ({
             code: sc.criterion.code,
             title: sc.criterion.title,
             description: sc.criterion.description,
             requiredCount: sc.criterion.requiredCount,
             verifiedCount: sc.verifiedCount,
+            isPlaceholder: sc.criterion.isPlaceholder,
           })),
           evidence: scopedEvidence.map((ev) => ({
             id: ev.id,
@@ -138,7 +161,15 @@ export function DocumentGeneratorView() {
       setActiveDocId(null);
       setDraftTitle(data.title || `${standardTitle} Draft`);
       setDraftMarkdown(data.contentMarkdown || '');
-      setDraftCitedIds(scopedEvidence.map((e) => e.id));
+      // Only evidence the text actually cites (checked on the server) counts as cited.
+      setDraftCitedIds(Array.isArray(data.citedEvidenceIds) ? data.citedEvidenceIds : []);
+      setGenInfo({
+        engine: data.engine === 'gemini' ? 'gemini' : 'local',
+        notice: data.notice,
+        cited: data.citationCheck?.cited ?? 0,
+        removedUnknown: data.citationCheck?.removedUnknown ?? [],
+        awaitingVerification: data.citationCheck?.awaitingVerification ?? [],
+      });
       setViewMode('preview');
     } catch (error) {
       setGenError(
@@ -181,6 +212,42 @@ export function DocumentGeneratorView() {
     URL.revokeObjectURL(url);
   };
 
+  const handleDownloadDocx = async () => {
+    if (!draftMarkdown.trim()) return;
+    setExportingDocx(true);
+    setGenError(null);
+    try {
+      const res = await fetch('/api/documents/narrative-docx', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: draftTitle,
+          markdown: draftMarkdown,
+          institutionName: INSTITUTION_NAME,
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setGenError(data.error || 'Could not create the Word document.');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${(draftTitle || 'accredora-criterion-document')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .slice(0, 80)}.docx`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setGenError(err instanceof Error ? err.message : 'Could not create the Word document.');
+    } finally {
+      setExportingDocx(false);
+    }
+  };
+
   const handleCopy = async () => {
     if (!draftMarkdown.trim()) return;
     try {
@@ -212,7 +279,7 @@ export function DocumentGeneratorView() {
           onClick={() => setActiveTab('templates')}
           className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
             activeTab === 'templates'
-              ? 'border-slate-900 text-slate-900'
+              ? 'border-brand-600 text-brand-700'
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
@@ -225,7 +292,7 @@ export function DocumentGeneratorView() {
           onClick={() => setActiveTab('narrative')}
           className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
             activeTab === 'narrative'
-              ? 'border-slate-900 text-slate-900'
+              ? 'border-brand-600 text-brand-700'
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
@@ -239,7 +306,7 @@ export function DocumentGeneratorView() {
             onClick={() => setActiveTab('builder')}
             className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
               activeTab === 'builder'
-                ? 'border-slate-900 text-slate-900'
+                ? 'border-brand-600 text-brand-700'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
@@ -257,7 +324,7 @@ export function DocumentGeneratorView() {
         {/* Left Column: Synthesis Controls & Saved Library */}
         <div className="lg:col-span-4 space-y-6">
           {/* Generator Configuration */}
-          <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+          <section className="card p-5 space-y-4">
             <h2 className="text-sm font-semibold text-slate-900">
               Narrative Synthesis Scope
             </h2>
@@ -273,7 +340,7 @@ export function DocumentGeneratorView() {
                 id="gen-standard"
                 value={selectedStandardId}
                 onChange={(e) => setSelectedStandardId(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-600"
               >
                 {standards.map(([id, title]) => (
                   <option key={id} value={id}>
@@ -292,12 +359,12 @@ export function DocumentGeneratorView() {
                 id="gen-type"
                 value={documentType}
                 onChange={(e) => setDocumentType(e.target.value as DocumentType)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-600"
               >
-                <option value="self_assessment">Self-Assessment Assurance Argument</option>
-                <option value="criterion_narrative">Criterion-by-Criterion Narrative</option>
-                <option value="gap_remediation">Gap Analysis & Remediation Plan</option>
-                <option value="executive_summary">Executive Readiness Summary</option>
+                <option value="self_assessment">SSR criterion section (qualitative metrics)</option>
+                <option value="criterion_narrative">Metric-wise evidence narrative</option>
+                <option value="gap_remediation">Evidence gap analysis &amp; action plan</option>
+                <option value="executive_summary">Executive readiness summary</option>
               </select>
             </div>
 
@@ -313,16 +380,24 @@ export function DocumentGeneratorView() {
                 rows={3}
                 value={additionalInstructions}
                 onChange={(e) => setAdditionalInstructions(e.target.value)}
-                placeholder="e.g., Emphasize longitudinal IPEDS retention gains and board fiduciary oversight..."
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                placeholder="e.g., Mention the NSS extension activities and keep the tone suitable for the peer team visit."
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-600"
               />
             </div>
 
-            <div className="text-xs text-slate-600 pt-2 border-t border-slate-200 flex items-center justify-between">
-              <span>Linked Repository Sources</span>
-              <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                {scopedEvidence.length} artifacts · {scopedCriteria.length} criteria
-              </span>
+            <div className="text-xs text-slate-600 pt-2 border-t border-slate-200 space-y-1">
+              <div className="flex items-center justify-between">
+                <span>Evidence the draft can cite</span>
+                <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                  {scopedVerifiedCount} verified · {scopedEvidence.length - scopedVerifiedCount} awaiting
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                {scopedCriteria.length} metric(s) in scope. Rejected evidence is never used.{' '}
+                {institutionConfig.confidentialLocalOnly
+                  ? 'Local-Only Mode: the draft is written on the server without Gemini.'
+                  : 'Falls back to a local draft if Gemini is unavailable.'}
+              </p>
             </div>
 
             {can('generate_documents') ? (
@@ -330,7 +405,7 @@ export function DocumentGeneratorView() {
                 type="button"
                 onClick={handleGenerate}
                 disabled={generating}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-50 transition-colors"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium btn-primary rounded-md disabled:opacity-50"
               >
                 {generating ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -347,7 +422,7 @@ export function DocumentGeneratorView() {
           </section>
 
           {/* Saved Institutional Narratives Library */}
-          <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <section className="card overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200">
               <h2 className="text-sm font-semibold text-slate-900">
                 Saved Narrative Library ({generatedDocs.length})
@@ -362,7 +437,7 @@ export function DocumentGeneratorView() {
                       type="button"
                       onClick={() => selectSavedDoc(doc.id)}
                       className={`w-full text-left px-5 py-3.5 transition-colors ${
-                        selected ? 'bg-blue-50/70' : 'hover:bg-slate-50'
+                        selected ? 'bg-brand-50/70' : 'hover:bg-slate-50'
                       }`}
                     >
                       <p className="text-xs font-semibold text-slate-900 line-clamp-1">
@@ -383,7 +458,7 @@ export function DocumentGeneratorView() {
         </div>
 
         {/* Right Column: Live Document Workbench */}
-        <section className="lg:col-span-8 bg-white border border-slate-200 rounded-lg flex flex-col">
+        <section className="lg:col-span-8 card flex flex-col">
           {/* Document Action Toolbar */}
           <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-md">
@@ -415,15 +490,24 @@ export function DocumentGeneratorView() {
               <button
                 type="button"
                 onClick={handleCopy}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors whitespace-nowrap"
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copied ? 'Copied' : 'Copy'}</span>
               </button>
               <button
                 type="button"
+                onClick={handleDownloadDocx}
+                disabled={exportingDocx || !draftMarkdown.trim()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors whitespace-nowrap disabled:opacity-50"
+              >
+                {exportingDocx ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                <span>Export .docx</span>
+              </button>
+              <button
+                type="button"
                 onClick={handleDownloadMarkdown}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Export .md</span>
@@ -432,7 +516,7 @@ export function DocumentGeneratorView() {
                 <button
                   type="button"
                   onClick={handleSaveDraft}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium btn-primary rounded-md whitespace-nowrap"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>Save Draft</span>
@@ -464,6 +548,35 @@ export function DocumentGeneratorView() {
             </div>
           ) : null}
 
+          {genInfo && !generating ? (
+            <div className="mx-6 mt-4 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                    genInfo.engine === 'gemini'
+                      ? 'bg-violet-100 text-violet-800'
+                      : 'bg-emerald-100 text-emerald-800'
+                  }`}
+                >
+                  {genInfo.engine === 'gemini' ? 'Written by Gemini' : 'Written locally (no external AI)'}
+                </span>
+                <span>
+                  Citation check: {genInfo.cited} evidence item(s) cited, all matched to repository files
+                  {genInfo.removedUnknown.length
+                    ? `; ${genInfo.removedUnknown.length} invented reference(s) removed (${genInfo.removedUnknown.join(', ')})`
+                    : ''}
+                  .
+                </span>
+              </div>
+              {genInfo.awaitingVerification.length ? (
+                <p className="text-amber-800">
+                  {genInfo.awaitingVerification.join(', ')} cite evidence still awaiting verification. Verify it before finalising.
+                </p>
+              ) : null}
+              {genInfo.notice ? <p className="text-slate-500">{genInfo.notice}</p> : null}
+            </div>
+          ) : null}
+
           <div className="p-6 space-y-4">
             <div>
               <label htmlFor="draft-title-input" className="sr-only">
@@ -476,7 +589,7 @@ export function DocumentGeneratorView() {
                 onChange={(e) => setDraftTitle(e.target.value)}
                 readOnly={!can('generate_documents')}
                 placeholder="Accreditation Narrative Title"
-                className="w-full text-lg font-bold text-slate-900 border-b border-slate-200 pb-2 focus:outline-none focus:border-blue-600 bg-transparent"
+                className="w-full text-lg font-bold text-slate-900 border-b border-slate-200 pb-2 focus:outline-none focus:border-brand-600 bg-transparent"
               />
               {activeSavedDoc ? (
                 <div className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
@@ -491,7 +604,7 @@ export function DocumentGeneratorView() {
 
             {generating ? (
               <div className="py-16 text-center space-y-3">
-                <Loader2 className="w-6 h-6 text-blue-700 animate-spin mx-auto" />
+                <Loader2 className="w-6 h-6 text-brand-700 animate-spin mx-auto" />
                 <p className="text-sm font-medium text-slate-900">
                   Drafting evidence-cited accreditation narrative...
                 </p>
@@ -510,13 +623,13 @@ export function DocumentGeneratorView() {
                   value={draftMarkdown}
                   onChange={(e) => setDraftMarkdown(e.target.value)}
                   readOnly={!can('generate_documents')}
-                  className="w-full p-4 font-mono text-xs leading-relaxed border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="w-full p-4 font-mono text-xs leading-relaxed border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-600"
                 />
               </div>
             ) : (
               <div className="accredora-prose max-w-none pt-2">
                 {draftMarkdown.trim() ? (
-                  <Markdown>{draftMarkdown}</Markdown>
+                  <Markdown remarkPlugins={[remarkGfm]}>{draftMarkdown}</Markdown>
                 ) : (
                   <p className="text-sm text-slate-500">
                     Select a saved narrative from the library or generate a new evidence-cited draft.

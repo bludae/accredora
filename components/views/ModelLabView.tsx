@@ -20,6 +20,7 @@ import {
   Tooltip,
   Legend,
 } from 'recharts';
+import { CHART, CHART_TOOLTIP_STYLE } from '@/lib/chart-theme';
 import { useWorkspace } from '../WorkspaceContext';
 import {
   SectionHeader,
@@ -215,7 +216,7 @@ export function ModelLabView() {
                 type="button"
                 onClick={handleSaveModelArtifact}
                 disabled={isSavingModel}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors disabled:opacity-50"
               >
                 {firebaseUser ? <Save className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
                 {isSavingModel ? 'Saving...' : 'Save Model JSON'}
@@ -225,7 +226,7 @@ export function ModelLabView() {
               type="button"
               onClick={handleTrainAll}
               disabled={isTraining}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-50"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium btn-primary rounded-md disabled:opacity-50"
             >
               <Play className="w-4 h-4" />
               {isTraining ? 'Training 4 Models + 5-Fold CV...' : 'Train & Evaluate All 4 Models'}
@@ -246,7 +247,7 @@ export function ModelLabView() {
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-slate-200 border border-slate-200 rounded-lg overflow-hidden">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <MetricTile
           label="Active Classifier"
           value={
@@ -284,7 +285,7 @@ export function ModelLabView() {
 
       {/* Model Governance Controls + Retraining Delta */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+        <div className="lg:col-span-2 card p-5 space-y-4">
           <div>
             <h2 className="text-sm font-semibold text-slate-900">
               Active Classifier &amp; Fallback Governance
@@ -313,7 +314,7 @@ export function ModelLabView() {
                   );
                   setSelectedMatrixModel(val);
                 }}
-                className="w-full text-sm bg-white border border-slate-300 rounded-md px-3 py-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full text-sm bg-white border border-slate-300 rounded-md px-3 py-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-600"
               >
                 <option value="logistic_regression">Logistic Regression (SGD)</option>
                 <option value="linear_svm">Linear SVM (Pegasos)</option>
@@ -376,14 +377,14 @@ export function ModelLabView() {
                     `Set Confidential / Local-Only Mode to ${e.target.checked ? 'ENABLED' : 'DISABLED'}`
                   )
                 }
-                className="w-4 h-4 rounded border-slate-300 text-slate-900 focus:ring-blue-600"
+                className="w-4 h-4 rounded border-slate-300 text-slate-900 focus:ring-brand-600"
               />
               <span>Local-Only Mode</span>
             </label>
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
+        <div className="card p-5 space-y-3">
           <div>
             <h2 className="text-sm font-semibold text-slate-900">Before vs After Retraining</h2>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -463,7 +464,7 @@ export function ModelLabView() {
       ) : (
         <>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-white border border-slate-200 rounded-lg p-5">
+            <div className="card p-5">
               <h2 className="text-sm font-semibold text-slate-900">
                 Model Comparison (Holdout vs 5-Fold CV vs Macro F1)
               </h2>
@@ -473,26 +474,22 @@ export function ModelLabView() {
               <div className="h-72 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartData} margin={{ top: 10, right: 12, left: -12, bottom: 5 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#475569' }} />
-                    <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: '#475569' }} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} />
+                    <XAxis dataKey="name" tick={{ fontSize: 11, fill: CHART.tick }} />
+                    <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: CHART.tick }} />
                     <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#ffffff',
-                        borderColor: '#cbd5e1',
-                        fontSize: '12px',
-                      }}
+                      contentStyle={CHART_TOOLTIP_STYLE}
                     />
                     <Legend wrapperStyle={{ fontSize: '11px' }} />
-                    <Bar dataKey="Holdout Acc %" fill="#0f172a" radius={[2, 2, 0, 0]} />
-                    <Bar dataKey="5-Fold CV %" fill="#2563eb" radius={[2, 2, 0, 0]} />
-                    <Bar dataKey="Macro F1 %" fill="#059669" radius={[2, 2, 0, 0]} />
+                    <Bar dataKey="Holdout Acc %" fill={CHART.ink} radius={[2, 2, 0, 0]} />
+                    <Bar dataKey="5-Fold CV %" fill={CHART.brand} radius={[2, 2, 0, 0]} />
+                    <Bar dataKey="Macro F1 %" fill={CHART.success} radius={[2, 2, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="card overflow-hidden">
               <div className="p-5 border-b border-slate-200">
                 <h2 className="text-sm font-semibold text-slate-900">
                   All-Model Benchmark Summary
@@ -521,13 +518,13 @@ export function ModelLabView() {
                           key={ev.modelId}
                           onClick={() => setSelectedMatrixModel(ev.modelId)}
                           className={`cursor-pointer transition-colors ${
-                            isSelected ? 'bg-blue-50/70' : 'hover:bg-slate-50'
+                            isSelected ? 'bg-brand-50/70' : 'hover:bg-slate-50'
                           }`}
                         >
                           <td className="py-2.5 px-4 font-medium text-slate-900">
                             {ev.modelName}
                             {isActive ? (
-                              <span className="ml-2 text-[10px] font-mono uppercase text-blue-700">
+                              <span className="ml-2 text-[10px] font-mono uppercase text-brand-700">
                                 [Active]
                               </span>
                             ) : null}
@@ -556,7 +553,7 @@ export function ModelLabView() {
 
           {inspectedEval ? (
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-              <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+              <div className="card overflow-hidden">
                 <div className="p-5 border-b border-slate-200">
                   <h2 className="text-sm font-semibold text-slate-900">
                     Per-Class Metrics — {inspectedEval.modelName}
@@ -601,7 +598,7 @@ export function ModelLabView() {
                 </div>
               </div>
 
-              <div className="bg-white border border-slate-200 rounded-lg p-5">
+              <div className="card p-5">
                 <h2 className="text-sm font-semibold text-slate-900">
                   Confusion Matrix — {inspectedEval.modelName}
                 </h2>

@@ -71,11 +71,28 @@ ACCREDORA is a Next.js 15 + React 19 + TypeScript + Firebase (Auth, Firestore, S
 
 ---
 
+## Running Locally
+
+```bash
+# 1. Install dependencies (the repo's lockfile is bun.lock; npm install also works)
+bun install
+
+# 2. Create .env.local from the example and paste your own Gemini key into it
+cp .env.example .env.local
+
+# 3. Start the dev server on http://localhost:3000
+npm run dev
+```
+
+Without `GEMINI_API_KEY` the app still runs: classification falls back to the
+scratch ML models and criterion narratives are written by the local,
+evidence-only engine in `lib/narrative.ts`. Never commit `.env.local`.
+
 ## Verification Commands
 
 ```bash
 # Run all unit tests (accreditation logic, Firestore/Storage rules, scratch ML & NLP)
-npx --yes tsx --test lib/accreditation.test.ts firestore.rules.test.ts lib/ml/*.test.ts
+npx --yes tsx --test lib/accreditation.test.ts firestore.rules.test.ts lib/ml/*.test.ts lib/narrative.test.ts
 
 # Lint TypeScript, React, and Firestore security rules
 npm run lint

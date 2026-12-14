@@ -415,7 +415,7 @@ export function UploadClassifyView() {
 
   if (!can('upload_evidence')) {
     return (
-      <div className="bg-white border border-slate-200 rounded-lg p-8 max-w-2xl">
+      <div className="card p-8 max-w-2xl">
         <div className="flex items-start gap-3">
           <ShieldAlert className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
           <div>
@@ -428,7 +428,7 @@ export function UploadClassifyView() {
             <button
               type="button"
               onClick={() => setActiveSection('repository')}
-              className="mt-4 px-4 py-2 text-sm font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800"
+              className="mt-4 px-4 py-2 text-sm font-medium btn-primary rounded-md"
             >
               Open Document Repository
             </button>
@@ -447,7 +447,7 @@ export function UploadClassifyView() {
           <button
             type="button"
             onClick={() => setActiveSection('repository')}
-            className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100 whitespace-nowrap"
+            className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors whitespace-nowrap"
           >
             View Repository
           </button>
@@ -477,7 +477,7 @@ export function UploadClassifyView() {
         <form
           onSubmit={handleSaveEvidence}
           noValidate
-          className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-6 space-y-5"
+          className="lg:col-span-7 card p-6 space-y-5"
         >
           {/* Drag-and-Drop Zone */}
           <div>
@@ -493,8 +493,8 @@ export function UploadClassifyView() {
               onDrop={handleDrop}
               className={`border-2 border-dashed rounded-lg p-6 text-center transition-colors ${
                 isDragging
-                  ? 'border-blue-600 bg-blue-50/60'
-                  : 'border-slate-300 bg-slate-50/60 hover:border-slate-400'
+                  ? 'border-brand-600 bg-brand-50/60'
+                  : 'border-slate-300 bg-slate-50/60 hover:border-brand-400 hover:bg-brand-50/40'
               }`}
             >
               <input
@@ -529,7 +529,7 @@ export function UploadClassifyView() {
                     </p>
                   ) : null}
                   {extracting ? (
-                    <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-blue-700">
+                    <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-brand-700">
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       <span>Extracting text / running OCR...</span>
                     </p>
@@ -565,7 +565,7 @@ export function UploadClassifyView() {
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="mt-3 px-4 py-1.5 text-xs font-medium text-slate-900 bg-white border border-slate-300 rounded-md hover:bg-slate-100"
+                    className="mt-3 px-4 py-1.5 text-xs font-medium text-slate-900 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors"
                   >
                     Browse Files
                   </button>
@@ -622,7 +622,7 @@ export function UploadClassifyView() {
                   setFieldErrors((p) => ({ ...p, title: '' }));
                 }}
                 placeholder="e.g., Two-Day Hands-On Workshop on Cloud Computing & DevOps"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-600"
               />
               {fieldErrors.title ? (
                 <p className="mt-1 text-xs text-red-700" role="alert">
@@ -645,7 +645,7 @@ export function UploadClassifyView() {
                   setDepartment(e.target.value);
                   setFieldErrors((p) => ({ ...p, department: '' }));
                 }}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-brand-600"
               >
                 {institutionConfig.departments.map((d) => (
                   <option key={d} value={d}>
@@ -673,7 +673,7 @@ export function UploadClassifyView() {
                 value={tagsText}
                 onChange={(e) => setTagsText(e.target.value)}
                 placeholder="NAAC, Workshop, BCA, BrightPath"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-600"
               />
             </div>
 
@@ -684,7 +684,7 @@ export function UploadClassifyView() {
                   checked={isConfidential || institutionConfig.confidentialLocalOnly}
                   disabled={institutionConfig.confidentialLocalOnly}
                   onChange={(e) => setIsConfidential(e.target.checked)}
-                  className="rounded border-slate-300 text-slate-900 focus:ring-blue-600"
+                  className="rounded border-slate-300 text-slate-900 focus:ring-brand-600"
                 />
                 <span>
                   Confidential / Local-Only ML Mode (disables external Gemini API calls; uses local scratch ML & TF-IDF only)
@@ -710,7 +710,7 @@ export function UploadClassifyView() {
                 value={contentExcerpt}
                 onChange={(e) => setContentExcerpt(e.target.value.slice(0, 20000))}
                 placeholder="Extracted PDF/DOCX/XLSX/OCR text appears here automatically. Review or edit before classification..."
-                className="w-full px-3 py-2 text-xs font-mono leading-relaxed border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full px-3 py-2 text-xs font-mono leading-relaxed border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-600"
               />
             </div>
 
@@ -726,7 +726,7 @@ export function UploadClassifyView() {
                   type="button"
                   onClick={handleRunClassification}
                   disabled={classifying}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-700 rounded-md hover:bg-blue-800 disabled:opacity-50 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800 disabled:opacity-50 transition-colors whitespace-nowrap"
                 >
                   {classifying ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -745,7 +745,7 @@ export function UploadClassifyView() {
                   setFieldErrors((p) => ({ ...p, summary: '' }));
                 }}
                 placeholder="Concise summary of what this artifact proves for accreditation reviewers..."
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-600"
               />
               {fieldErrors.summary ? (
                 <p className="mt-1 text-xs text-red-700" role="alert">
@@ -767,14 +767,14 @@ export function UploadClassifyView() {
                   <label
                     key={c.id}
                     className={`flex items-start gap-2.5 px-3 py-2.5 text-xs cursor-pointer transition-colors ${
-                      checked ? 'bg-blue-50/70' : 'bg-white hover:bg-slate-50'
+                      checked ? 'bg-brand-50/70' : 'bg-white hover:bg-slate-50'
                     }`}
                   >
                     <input
                       type="checkbox"
                       checked={checked}
                       onChange={() => toggleCriterion(c.id)}
-                      className="mt-0.5 rounded border-slate-300 text-slate-900 focus:ring-blue-600"
+                      className="mt-0.5 rounded border-slate-300 text-slate-900 focus:ring-brand-600"
                     />
                     <span className="min-w-0">
                       <span className="font-mono font-semibold text-slate-900">{c.code}</span>{' '}
@@ -796,7 +796,7 @@ export function UploadClassifyView() {
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2.5 text-sm font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap"
+              className="px-5 py-2.5 text-sm font-medium btn-primary rounded-md disabled:opacity-50 whitespace-nowrap"
             >
               {saving ? 'Saving Artifact...' : 'Save Evidence to Repository'}
             </button>
@@ -804,7 +804,7 @@ export function UploadClassifyView() {
         </form>
 
         {/* Right Column: AI Classification Results Panel */}
-        <section className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-6 space-y-5">
+        <section className="lg:col-span-5 card p-6 space-y-5">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
               AI Classification Results
@@ -829,7 +829,7 @@ export function UploadClassifyView() {
 
           {classifying ? (
             <div className="py-12 text-center space-y-3 border-t border-slate-200">
-              <Loader2 className="w-6 h-6 text-blue-700 animate-spin mx-auto" />
+              <Loader2 className="w-6 h-6 text-brand-700 animate-spin mx-auto" />
               <p className="text-sm font-medium text-slate-900">
                 Evaluating document against {activeCriteria.length} active criteria
               </p>
@@ -912,7 +912,7 @@ export function UploadClassifyView() {
                           <span className="font-medium text-slate-900">
                             <span className="font-mono font-semibold">{sug.code}</span> · {sug.title}
                           </span>
-                          <span className="font-mono font-semibold tabular-nums text-blue-700 shrink-0">
+                          <span className="font-mono font-semibold tabular-nums text-brand-700 shrink-0">
                             {Math.round(sug.score * 100)}%
                           </span>
                         </div>
@@ -1074,7 +1074,7 @@ export function UploadClassifyView() {
                           }
                           className={`px-2.5 py-1 text-[11px] font-medium rounded border ${
                             qualityFlags.duplicateResolution === 'not_duplicate'
-                              ? 'bg-slate-900 text-white border-slate-900'
+                              ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
                               : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
                           }`}
                         >
@@ -1089,7 +1089,7 @@ export function UploadClassifyView() {
                           }
                           className={`px-2.5 py-1 text-[11px] font-medium rounded border ${
                             qualityFlags.duplicateResolution === 'keep_both'
-                              ? 'bg-slate-900 text-white border-slate-900'
+                              ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
                               : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
                           }`}
                         >

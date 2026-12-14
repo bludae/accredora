@@ -9,7 +9,9 @@ import {
   Tooltip,
   ResponsiveContainer,
   CartesianGrid,
+  Cell,
 } from 'recharts';
+import { CHART, CHART_TOOLTIP_STYLE } from '@/lib/chart-theme';
 import { ArrowRight, Check, X, ShieldAlert } from 'lucide-react';
 import { useWorkspace } from '../WorkspaceContext';
 import {
@@ -75,7 +77,7 @@ export function AdminDashboardView() {
 
   if (!can('view_admin_dashboard')) {
     return (
-      <div className="bg-white border border-slate-200 rounded-lg p-8 max-w-2xl">
+      <div className="card p-8 max-w-2xl">
         <div className="flex items-start gap-3">
           <ShieldAlert className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
           <div>
@@ -88,7 +90,7 @@ export function AdminDashboardView() {
             <button
               type="button"
               onClick={() => setActiveSection('staff-dashboard')}
-              className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors"
+              className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium btn-primary rounded-md"
             >
               <span>Open Staff Dashboard</span>
               <ArrowRight className="w-4 h-4" />
@@ -108,7 +110,7 @@ export function AdminDashboardView() {
           <button
             type="button"
             onClick={() => setActiveSection('submission')}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-900 bg-white border border-slate-300 rounded-md hover:bg-slate-100 transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-900 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors transition-colors whitespace-nowrap"
           >
             <span>Open Submission Prep</span>
             <ArrowRight className="w-4 h-4" />
@@ -117,7 +119,7 @@ export function AdminDashboardView() {
       />
 
       {/* Full-Width 4-Column Structural KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-slate-200 rounded-lg overflow-hidden divide-y sm:divide-y-0 sm:divide-x divide-slate-200 bg-white">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <MetricTile
           label="Evidence Completeness"
           value={`${readiness.overallCompletenessPct}%`}
@@ -156,7 +158,7 @@ export function AdminDashboardView() {
       {/* Main 2-Column Executive Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* Left: Standard Completeness Chart */}
-        <section className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-6 flex flex-col">
+        <section className="lg:col-span-7 card p-6 flex flex-col">
           <div className="flex items-center justify-between gap-4 mb-5">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
@@ -169,7 +171,7 @@ export function AdminDashboardView() {
             <button
               type="button"
               onClick={() => setActiveSection('completeness')}
-              className="text-xs font-medium text-blue-700 hover:text-blue-900 whitespace-nowrap"
+              className="text-xs font-medium text-brand-700 hover:text-brand-900 whitespace-nowrap"
             >
               Full Gap Matrix
             </button>
@@ -178,31 +180,40 @@ export function AdminDashboardView() {
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData} margin={{ top: 8, right: 12, left: -16, bottom: 4 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} vertical={false} />
                 <XAxis
                   dataKey="name"
-                  tick={{ fontSize: 12, fill: '#475569', fontFamily: 'var(--font-mono)' }}
-                  axisLine={{ stroke: '#CBD5E1' }}
+                  tick={{ fontSize: 12, fill: CHART.tick, fontFamily: 'var(--font-mono)' }}
+                  axisLine={{ stroke: CHART.axis }}
                   tickLine={false}
                 />
                 <YAxis
                   domain={[0, 100]}
                   unit="%"
-                  tick={{ fontSize: 12, fill: '#475569', fontFamily: 'var(--font-mono)' }}
+                  tick={{ fontSize: 12, fill: CHART.tick, fontFamily: 'var(--font-mono)' }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip
-                  cursor={{ fill: '#F1F5F9' }}
-                  contentStyle={{
-                    backgroundColor: '#FFFFFF',
-                    borderColor: '#CBD5E1',
-                    borderRadius: '6px',
-                    fontSize: '12px',
-                  }}
+                  cursor={{ fill: CHART.cursor }}
+                  contentStyle={CHART_TOOLTIP_STYLE}
                   formatter={(value: unknown) => [`${value}%`, 'Verified Coverage']}
                 />
-                <Bar dataKey="completeness" fill="#0F172A" radius={[4, 4, 0, 0]} maxBarSize={44} />
+                <Bar dataKey="completeness" radius={[6, 6, 0, 0]} maxBarSize={44}>
+                  {/* Darker bar = more verified evidence for that criterion. */}
+                  {chartData.map((row) => (
+                    <Cell
+                      key={row.name}
+                      fill={
+                        row.completeness >= 75
+                          ? CHART.brand
+                          : row.completeness >= 50
+                          ? CHART.brandMid
+                          : CHART.brandSoft
+                      }
+                    />
+                  ))}
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -223,7 +234,7 @@ export function AdminDashboardView() {
         </section>
 
         {/* Right: Administrative Verification Queue */}
-        <section className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-6 flex flex-col">
+        <section className="lg:col-span-5 card p-6 flex flex-col">
           <div className="flex items-center justify-between gap-4 mb-4">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
@@ -236,7 +247,7 @@ export function AdminDashboardView() {
             <button
               type="button"
               onClick={() => setActiveSection('repository')}
-              className="text-xs font-medium text-blue-700 hover:text-blue-900 whitespace-nowrap"
+              className="text-xs font-medium text-brand-700 hover:text-brand-900 whitespace-nowrap"
             >
               View Repository
             </button>
@@ -339,7 +350,7 @@ export function AdminDashboardView() {
       </div>
 
       {/* Recent Real-Time Activity Audit Stream */}
-      <section className="bg-white border border-slate-200 rounded-lg">
+      <section className="card">
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
@@ -352,7 +363,7 @@ export function AdminDashboardView() {
           <button
             type="button"
             onClick={() => setActiveSection('audit-rbac')}
-            className="text-xs font-medium text-blue-700 hover:text-blue-900 whitespace-nowrap"
+            className="text-xs font-medium text-brand-700 hover:text-brand-900 whitespace-nowrap"
           >
             Inspect Full Audit Log
           </button>

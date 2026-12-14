@@ -11,6 +11,7 @@ import {
   CartesianGrid,
   Legend,
 } from 'recharts';
+import { CHART, CHART_TOOLTIP_STYLE } from '@/lib/chart-theme';
 import { UploadCloud } from 'lucide-react';
 import { useWorkspace } from '../WorkspaceContext';
 import {
@@ -85,7 +86,7 @@ export function CompletenessView() {
             <button
               type="button"
               onClick={() => setActiveSection('upload')}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-900 bg-white border border-slate-300 rounded-md hover:bg-slate-100 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-900 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors transition-colors whitespace-nowrap"
             >
               <UploadCloud className="w-4 h-4" />
               <span>Close Evidence Gap</span>
@@ -95,7 +96,7 @@ export function CompletenessView() {
       />
 
       {/* 4-Column Summary Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-slate-200 rounded-lg overflow-hidden divide-y sm:divide-y-0 sm:divide-x divide-slate-200 bg-white">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <MetricTile
           label="Overall Coverage"
           value={`${totals.pct}%`}
@@ -126,7 +127,7 @@ export function CompletenessView() {
 
       {/* Stacked Verification vs Gap Chart + Standard Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <section className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-6 flex flex-col">
+        <section className="lg:col-span-7 card p-6 flex flex-col">
           <h2 className="text-base font-semibold text-slate-900">
             Verified Artifacts vs. Open Gaps by Standard
           </h2>
@@ -136,38 +137,33 @@ export function CompletenessView() {
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData} margin={{ top: 8, right: 12, left: -16, bottom: 4 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} vertical={false} />
                 <XAxis
                   dataKey="standard"
-                  tick={{ fontSize: 12, fill: '#475569', fontFamily: 'var(--font-mono)' }}
-                  axisLine={{ stroke: '#CBD5E1' }}
+                  tick={{ fontSize: 12, fill: CHART.tick, fontFamily: 'var(--font-mono)' }}
+                  axisLine={{ stroke: CHART.axis }}
                   tickLine={false}
                 />
                 <YAxis
                   allowDecimals={false}
-                  tick={{ fontSize: 12, fill: '#475569', fontFamily: 'var(--font-mono)' }}
+                  tick={{ fontSize: 12, fill: CHART.tick, fontFamily: 'var(--font-mono)' }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip
-                  cursor={{ fill: '#F1F5F9' }}
-                  contentStyle={{
-                    backgroundColor: '#FFFFFF',
-                    borderColor: '#CBD5E1',
-                    borderRadius: '6px',
-                    fontSize: '12px',
-                  }}
+                  cursor={{ fill: CHART.cursor }}
+                  contentStyle={CHART_TOOLTIP_STYLE}
                 />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Bar dataKey="Verified" fill="#15803D" radius={[3, 3, 0, 0]} maxBarSize={32} />
-                <Bar dataKey="InReview" name="In Review" fill="#D97706" radius={[3, 3, 0, 0]} maxBarSize={32} />
-                <Bar dataKey="Missing" fill="#CBD5E1" radius={[3, 3, 0, 0]} maxBarSize={32} />
+                <Bar dataKey="Verified" fill={CHART.success} radius={[3, 3, 0, 0]} maxBarSize={32} />
+                <Bar dataKey="InReview" name="In Review" fill={CHART.warning} radius={[3, 3, 0, 0]} maxBarSize={32} />
+                <Bar dataKey="Missing" fill={CHART.neutral} radius={[3, 3, 0, 0]} maxBarSize={32} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </section>
 
-        <section className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-6">
+        <section className="lg:col-span-5 card p-6">
           <h2 className="text-base font-semibold text-slate-900">Standard Readiness Index</h2>
           <p className="text-xs text-slate-500 mt-0.5 mb-4">
             Target threshold is 80% verified coverage prior to dossier lock
@@ -201,7 +197,7 @@ export function CompletenessView() {
       </div>
 
       {/* Detailed Criterion Gap Matrix */}
-      <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <section className="card overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-slate-900">

@@ -24,6 +24,7 @@ import {
   Cell,
   Legend,
 } from 'recharts';
+import { CHART, SERIES_COLORS, CHART_TOOLTIP_STYLE } from '@/lib/chart-theme';
 import { useWorkspace } from '../WorkspaceContext';
 import { SectionHeader, EmptyState, MetricTile } from '../ui/Primitives';
 
@@ -82,7 +83,7 @@ interface InsightsResponse {
   };
 }
 
-const CLUSTER_COLORS = ['#0f172a', '#2563eb', '#059669', '#d97706', '#dc2626', '#7c3aed', '#0891b2'];
+const CLUSTER_COLORS = SERIES_COLORS;
 
 export function InsightsView() {
   const { can, evidence, institutionConfig } = useWorkspace();
@@ -206,7 +207,7 @@ export function InsightsView() {
             type="button"
             onClick={() => void runInsights()}
             disabled={loading}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium btn-primary rounded-md disabled:opacity-50"
           >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
             <span>{loading ? 'Computing ML Insights...' : 'Recompute Insights'}</span>
@@ -215,7 +216,7 @@ export function InsightsView() {
       />
 
       {/* Parameters Strip */}
-      <div className="bg-white border border-slate-200 rounded-lg p-4 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+      <div className="card p-4 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
         <div>
           <label htmlFor="insights-k" className="block font-medium text-slate-700 mb-1">
             K-Means Clusters (k)
@@ -282,7 +283,7 @@ export function InsightsView() {
       {data ? (
         <>
           {/* KPI Summary Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-slate-200 border border-slate-200 rounded-lg overflow-hidden">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <MetricTile
               label="Documents Analyzed"
               value={data.kmeans.scatterPoints.length}
@@ -309,7 +310,7 @@ export function InsightsView() {
 
           {/* K-Means PCA 2D Scatter + Elbow Curve */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-5">
+            <div className="lg:col-span-7 card p-5">
               <h2 className="text-sm font-semibold text-slate-900">
                 Evidence Clusters — 2D PCA Projection (K-Means++)
               </h2>
@@ -319,9 +320,9 @@ export function InsightsView() {
               <div className="h-72 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <ScatterChart margin={{ top: 10, right: 16, bottom: 10, left: -12 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis type="number" dataKey="x" name="PC1" tick={{ fontSize: 11, fill: '#475569' }} />
-                    <YAxis type="number" dataKey="y" name="PC2" tick={{ fontSize: 11, fill: '#475569' }} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} />
+                    <XAxis type="number" dataKey="x" name="PC1" tick={{ fontSize: 11, fill: CHART.tick }} />
+                    <YAxis type="number" dataKey="y" name="PC2" tick={{ fontSize: 11, fill: CHART.tick }} />
                     <ZAxis range={[65, 65]} />
                     <Tooltip
                       cursor={{ strokeDasharray: '3 3' }}
@@ -357,7 +358,7 @@ export function InsightsView() {
               </div>
             </div>
 
-            <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-5">
+            <div className="lg:col-span-5 card p-5">
               <h2 className="text-sm font-semibold text-slate-900">
                 K-Means Elbow Curve (WCSS Inertia)
               </h2>
@@ -367,23 +368,19 @@ export function InsightsView() {
               <div className="h-72 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={data.kmeans.elbowCurve} margin={{ top: 10, right: 16, left: -12, bottom: 10 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis dataKey="k" tick={{ fontSize: 11, fill: '#475569' }} />
-                    <YAxis tick={{ fontSize: 11, fill: '#475569' }} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} />
+                    <XAxis dataKey="k" tick={{ fontSize: 11, fill: CHART.tick }} />
+                    <YAxis tick={{ fontSize: 11, fill: CHART.tick }} />
                     <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#ffffff',
-                        borderColor: '#cbd5e1',
-                        fontSize: '12px',
-                      }}
+                      contentStyle={CHART_TOOLTIP_STYLE}
                     />
                     <Line
                       type="monotone"
                       dataKey="inertia"
                       name="WCSS Inertia"
-                      stroke="#0f172a"
+                      stroke={CHART.brand}
                       strokeWidth={2}
-                      dot={{ r: 4, fill: '#2563eb' }}
+                      dot={{ r: 4, fill: CHART.brand, stroke: '#fff', strokeWidth: 2 }}
                     />
                   </LineChart>
                 </ResponsiveContainer>
@@ -392,7 +389,7 @@ export function InsightsView() {
           </div>
 
           {/* LDA Topics Table */}
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className="card overflow-hidden">
             <div className="p-5 border-b border-slate-200">
               <h2 className="text-sm font-semibold text-slate-900">
                 LDA Discovered Themes (Collapsed Gibbs Sampling)
@@ -437,7 +434,7 @@ export function InsightsView() {
 
           {/* Feedback Sentiment by Department */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-6 bg-white border border-slate-200 rounded-lg p-5">
+            <div className="lg:col-span-6 card p-5">
               <h2 className="text-sm font-semibold text-slate-900">
                 Stakeholder Feedback Sentiment by Department
               </h2>
@@ -458,15 +455,11 @@ export function InsightsView() {
                       }))}
                       margin={{ top: 10, right: 16, left: -12, bottom: 10 }}
                     >
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                      <XAxis dataKey="department" tick={{ fontSize: 11, fill: '#475569' }} />
-                      <YAxis domain={[-100, 100]} tick={{ fontSize: 11, fill: '#475569' }} />
+                      <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} />
+                      <XAxis dataKey="department" tick={{ fontSize: 11, fill: CHART.tick }} />
+                      <YAxis domain={[-100, 100]} tick={{ fontSize: 11, fill: CHART.tick }} />
                       <Tooltip
-                        contentStyle={{
-                          backgroundColor: '#ffffff',
-                          borderColor: '#cbd5e1',
-                          fontSize: '12px',
-                        }}
+                        contentStyle={CHART_TOOLTIP_STYLE}
                       />
                       <Bar dataKey="compoundPct" name="Avg Sentiment (%)" radius={[2, 2, 0, 0]}>
                         {data.sentiment.byDepartment.map((entry) => (
@@ -474,10 +467,10 @@ export function InsightsView() {
                             key={entry.department}
                             fill={
                               entry.avgCompound >= 0.05
-                                ? '#059669'
+                                ? CHART.success
                                 : entry.avgCompound <= -0.05
-                                ? '#dc2626'
-                                : '#64748b'
+                                ? CHART.danger
+                                : CHART.neutral
                             }
                           />
                         ))}
@@ -488,7 +481,7 @@ export function InsightsView() {
               )}
             </div>
 
-            <div className="lg:col-span-6 bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="lg:col-span-6 card overflow-hidden">
               <div className="p-5 border-b border-slate-200">
                 <h2 className="text-sm font-semibold text-slate-900">
                   Feedback Document Sentiment Ledger
@@ -549,7 +542,7 @@ export function InsightsView() {
           </div>
 
           {/* Side-by-Side Extractive vs Abstractive Summary */}
-          <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+          <div className="card p-5 space-y-4">
             <div className="border-b border-slate-200 pb-3">
               <h2 className="text-sm font-semibold text-slate-900">
                 Side-by-Side Summarization Comparison — {data.summaries.targetTitle}
@@ -572,7 +565,7 @@ export function InsightsView() {
               </div>
               <div className="p-4 bg-white border border-slate-200 rounded-md space-y-2.5">
                 <div className="flex items-center gap-1.5 font-semibold text-slate-900">
-                  <Sparkles className="w-4 h-4 text-blue-700" />
+                  <Sparkles className="w-4 h-4 text-brand-700" />
                   <span>Gemini Abstractive Summary</span>
                 </div>
                 <p className="text-slate-700 leading-relaxed whitespace-pre-line">
@@ -583,8 +576,8 @@ export function InsightsView() {
           </div>
         </>
       ) : loading ? (
-        <div className="bg-white border border-slate-200 rounded-lg py-16 text-center space-y-2">
-          <Loader2 className="w-6 h-6 text-blue-700 animate-spin mx-auto" />
+        <div className="card py-16 text-center space-y-2">
+          <Loader2 className="w-6 h-6 text-brand-700 animate-spin mx-auto" />
           <p className="text-sm font-medium text-slate-900">
             Running K-Means++, PCA 2D, Collapsed Gibbs LDA, and Sentiment Analysis...
           </p>

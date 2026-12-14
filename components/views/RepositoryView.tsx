@@ -132,7 +132,7 @@ export function RepositoryView() {
           <button
             type="button"
             onClick={() => setActiveSection('completeness')}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-900 bg-white border border-slate-300 rounded-md hover:bg-slate-100 transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-900 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors transition-colors whitespace-nowrap"
           >
             <span>View Completeness Matrix</span>
           </button>
@@ -140,7 +140,7 @@ export function RepositoryView() {
       />
 
       {/* Search & Filter Toolbar */}
-      <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-4">
+      <div className="card p-4 space-y-4">
         <div className="flex flex-col md:flex-row gap-3">
           <div className="relative flex-1">
             <Search
@@ -156,7 +156,7 @@ export function RepositoryView() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by title, filename, criterion code (e.g. CR-1.1), department, or tag..."
-              className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600"
             />
           </div>
 
@@ -168,7 +168,7 @@ export function RepositoryView() {
               id="repo-standard-filter"
               value={standardFilter}
               onChange={(e) => setStandardFilter(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-600"
             >
               <option value="all">All Standards</option>
               {standards.map(([id, title]) => (
@@ -221,7 +221,7 @@ export function RepositoryView() {
           }}
         />
       ) : (
-        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <div className="card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -243,7 +243,7 @@ export function RepositoryView() {
                     <tr
                       key={item.id}
                       className={`hover:bg-slate-50/90 transition-colors ${
-                        selectedDocId === item.id ? 'bg-blue-50/50' : ''
+                        selectedDocId === item.id ? 'bg-brand-50/50' : ''
                       }`}
                     >
                       <td className="py-3.5 px-5 max-w-sm">
@@ -391,7 +391,7 @@ export function RepositoryView() {
                       download={selectedDoc.fileName}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-900 bg-white border border-slate-300 rounded-md hover:bg-slate-100"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-900 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>Download File</span>
@@ -411,7 +411,7 @@ export function RepositoryView() {
                         link.click();
                         URL.revokeObjectURL(url);
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors"
                     >
                       <FileText className="w-3.5 h-3.5" />
                       <span>Download Text Extract</span>
@@ -674,7 +674,7 @@ export function RepositoryView() {
                       value={reviewNoteInput}
                       onChange={(e) => setReviewNoteInput(e.target.value)}
                       placeholder="Record verification remarks or specific revision instructions..."
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-600"
                     />
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -726,7 +726,7 @@ export function RepositoryView() {
               <button
                 type="button"
                 onClick={() => setSelectedDocId(null)}
-                className="px-4 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100"
+                className="px-4 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors"
               >
                 Close
               </button>

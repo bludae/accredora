@@ -126,7 +126,7 @@ export function ReviewQueueView() {
 
   if (!can('review_queue')) {
     return (
-      <div className="bg-white border border-slate-200 rounded-lg p-8 text-center text-sm text-slate-600">
+      <div className="card p-8 text-center text-sm text-slate-600">
         Only IQAC Administrators and NAAC Reviewers can access the Human-in-the-Loop Review Queue.
       </div>
     );
@@ -173,7 +173,7 @@ export function ReviewQueueView() {
             <button
               type="button"
               onClick={() => setActiveSection('model-lab')}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium btn-primary rounded-md whitespace-nowrap"
             >
               <FlaskConical className="w-4 h-4" />
               <span>Open Model Lab &amp; Retrain</span>
@@ -183,7 +183,7 @@ export function ReviewQueueView() {
       />
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-slate-200 rounded-lg overflow-hidden divide-y sm:divide-y-0 sm:divide-x divide-slate-200 bg-white">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <MetricTile
           label="Items Needing Review"
           value={flaggedItems.length}
@@ -241,7 +241,7 @@ export function ReviewQueueView() {
             onClick={() => setFilter(id)}
             className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors ${
               filter === id
-                ? 'bg-slate-900 text-white border-slate-900'
+                ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
                 : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
             }`}
           >
@@ -260,7 +260,7 @@ export function ReviewQueueView() {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left: Queue List */}
-          <aside className="lg:col-span-5 bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <aside className="lg:col-span-5 card overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200">
               <h2 className="text-sm font-semibold text-slate-900">
                 Queue Items ({filteredItems.length})
@@ -275,7 +275,7 @@ export function ReviewQueueView() {
                       type="button"
                       onClick={() => openItem(ev)}
                       className={`w-full text-left px-5 py-3.5 transition-colors ${
-                        selected ? 'bg-blue-50/70' : 'hover:bg-slate-50'
+                        selected ? 'bg-brand-50/70' : 'hover:bg-slate-50'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -310,7 +310,7 @@ export function ReviewQueueView() {
 
           {/* Right: Inline Reviewer Correction & Verification Workbench */}
           {activeEv ? (
-            <section className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-6 space-y-5">
+            <section className="lg:col-span-7 card p-6 space-y-5">
               <div className="border-b border-slate-200 pb-4 flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="text-base font-semibold text-slate-900">{activeEv.title}</h2>
@@ -502,7 +502,7 @@ export function ReviewQueueView() {
                   <button
                     type="submit"
                     disabled={saving}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium btn-primary rounded-md disabled:opacity-50"
                   >
                     <Save className="w-3.5 h-3.5" />
                     <span>Save Correction &amp; Add to Training Set</span>

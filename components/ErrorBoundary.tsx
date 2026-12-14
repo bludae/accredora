@@ -43,7 +43,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
 
       return (
         <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-          <div className="max-w-lg w-full bg-white border border-slate-200 rounded-lg p-6">
+          <div className="max-w-lg w-full card p-6">
             <div className="flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-red-700 shrink-0 mt-0.5" />
               <div className="min-w-0">
@@ -56,7 +56,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
                 <button
                   type="button"
                   onClick={() => this.setState({ hasError: false, errorMessage: '' })}
-                  className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors"
+                  className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium btn-primary rounded-md"
                 >
                   <RotateCcw className="w-4 h-4" />
                   Recover Workspace

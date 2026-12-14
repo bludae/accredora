@@ -60,7 +60,7 @@ export function TemplateBuilderPanel() {
 
   if (!can('manage_templates')) {
     return (
-      <div className="bg-white border border-slate-200 rounded-lg p-8 text-center text-sm text-slate-600">
+      <div className="card p-8 text-center text-sm text-slate-600">
         Only IQAC Administrators can create, edit, or delete NAAC document templates.
       </div>
     );
@@ -122,7 +122,7 @@ export function TemplateBuilderPanel() {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Left: Existing Templates List */}
-      <aside className="lg:col-span-4 bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <aside className="lg:col-span-4 card overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-slate-900">
             Templates ({templates.length})
@@ -130,7 +130,7 @@ export function TemplateBuilderPanel() {
           <button
             type="button"
             onClick={() => setEditing(createBlankTemplate())}
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-white bg-slate-900 rounded hover:bg-slate-800"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium btn-primary rounded"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>New</span>
@@ -143,7 +143,7 @@ export function TemplateBuilderPanel() {
               <li
                 key={tpl.id}
                 className={`px-5 py-3 flex items-center justify-between gap-2 ${
-                  active ? 'bg-blue-50/70' : 'hover:bg-slate-50'
+                  active ? 'bg-brand-50/70' : 'hover:bg-slate-50'
                 }`}
               >
                 <button
@@ -175,7 +175,7 @@ export function TemplateBuilderPanel() {
       {/* Right: Template Schema Editor */}
       <form
         onSubmit={handleSave}
-        className="lg:col-span-8 bg-white border border-slate-200 rounded-lg p-6 space-y-5"
+        className="lg:col-span-8 card p-6 space-y-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
           <div>
@@ -186,7 +186,7 @@ export function TemplateBuilderPanel() {
           </div>
           <button
             type="submit"
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium btn-primary rounded-md"
           >
             <Save className="w-3.5 h-3.5" />
             <span>Save Template</span>

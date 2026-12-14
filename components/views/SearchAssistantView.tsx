@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import {
   Search,
   MessageSquareText,
@@ -178,7 +179,7 @@ export function SearchAssistantView() {
           onClick={() => setActiveTab('search')}
           className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
             activeTab === 'search'
-              ? 'border-slate-900 text-slate-900'
+              ? 'border-brand-600 text-brand-700'
               : 'border-transparent text-slate-500 hover:text-slate-900'
           }`}
         >
@@ -190,7 +191,7 @@ export function SearchAssistantView() {
           onClick={() => setActiveTab('assistant')}
           className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
             activeTab === 'assistant'
-              ? 'border-slate-900 text-slate-900'
+              ? 'border-brand-600 text-brand-700'
               : 'border-transparent text-slate-500 hover:text-slate-900'
           }`}
         >
@@ -204,7 +205,7 @@ export function SearchAssistantView() {
           {/* Query & Filter Panel */}
           <form
             onSubmit={handleRunSearch}
-            className="bg-white border border-slate-200 rounded-lg p-5 space-y-4"
+            className="card p-5 space-y-4"
           >
             <div className="flex flex-col sm:flex-row gap-3">
               <div className="relative flex-1">
@@ -214,13 +215,13 @@ export function SearchAssistantView() {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search by meaning, e.g., 'industry internships and MoU collaborations' or 'NSS blood donation camp'..."
-                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-600"
                 />
               </div>
               <button
                 type="submit"
                 disabled={searching || !query.trim()}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2 text-sm font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2 text-sm font-medium btn-primary rounded-md disabled:opacity-50 whitespace-nowrap"
               >
                 {searching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
                 <span>{searching ? 'Searching...' : 'Semantic Search'}</span>
@@ -312,7 +313,7 @@ export function SearchAssistantView() {
           ) : null}
 
           {hasSearched ? (
-            <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="card overflow-hidden">
               <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between text-xs text-slate-600 bg-slate-50">
                 <span className="font-medium text-slate-900">
                   {searchResults.length} Ranked Matches
@@ -346,7 +347,7 @@ export function SearchAssistantView() {
                           </p>
                         </div>
                         <div className="flex items-center gap-3 shrink-0">
-                          <span className="text-sm font-mono font-bold tabular-nums text-blue-700">
+                          <span className="text-sm font-mono font-bold tabular-nums text-brand-700">
                             {Math.round(item.score * 100)}% match
                           </span>
                           <button
@@ -370,7 +371,7 @@ export function SearchAssistantView() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Prompt & Quick Examples */}
           <div className="lg:col-span-5 space-y-4">
-            <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+            <div className="card p-5 space-y-4">
               <div className="flex items-start gap-2.5 text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-md p-3">
                 <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
                 <div>
@@ -392,7 +393,7 @@ export function SearchAssistantView() {
                   value={question}
                   onChange={(e) => setQuestion(e.target.value)}
                   placeholder="Example: What verified outreach activities and industry MoUs can we cite under NAAC Criterion 3?"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-600"
                 />
               </div>
 
@@ -400,7 +401,7 @@ export function SearchAssistantView() {
                 type="button"
                 onClick={() => void handleAskAssistant()}
                 disabled={asking || !question.trim()}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-50"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium btn-primary rounded-md disabled:opacity-50"
               >
                 {asking ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                 <span>{asking ? 'Retrieving & Synthesizing...' : 'Query Evidence Assistant'}</span>
@@ -427,7 +428,7 @@ export function SearchAssistantView() {
           </div>
 
           {/* Grounded Answer & Citations */}
-          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-6 space-y-5">
+          <div className="lg:col-span-7 card p-6 space-y-5">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">
@@ -453,7 +454,7 @@ export function SearchAssistantView() {
 
             {asking ? (
               <div className="py-12 text-center space-y-2">
-                <Loader2 className="w-6 h-6 text-blue-700 animate-spin mx-auto" />
+                <Loader2 className="w-6 h-6 text-brand-700 animate-spin mx-auto" />
                 <p className="text-sm font-medium text-slate-900">
                   Chunking repository documents and retrieving top evidence passages...
                 </p>
@@ -461,7 +462,7 @@ export function SearchAssistantView() {
             ) : assistantResponse ? (
               <div className="space-y-5">
                 <div className="prose prose-sm prose-slate max-w-none">
-                  <Markdown>{assistantResponse.answerMarkdown}</Markdown>
+                  <Markdown remarkPlugins={[remarkGfm]}>{assistantResponse.answerMarkdown}</Markdown>
                 </div>
 
                 {assistantResponse.citations.length > 0 ? (
@@ -484,7 +485,7 @@ export function SearchAssistantView() {
                               </p>
                             </div>
                           </div>
-                          <span className="font-mono font-semibold text-blue-700 shrink-0 tabular-nums">
+                          <span className="font-mono font-semibold text-brand-700 shrink-0 tabular-nums">
                             {Math.round(cit.score * 100)}%
                           </span>
                         </li>
