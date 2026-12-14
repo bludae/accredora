@@ -20,6 +20,7 @@ import { uploadEvidenceFile } from '@/lib/firebase';
 import { EVIDENCE_CLASS_LABELS } from '@/lib/types';
 import type { ExtractionMethod } from '@/lib/types';
 import { suggestTemplateValues, type AutofillSuggestion } from '@/lib/ml/template-autofill';
+import { mergeSuggestions } from '@/lib/ai-autofill';
 
 /** A supporting file for the programme (circular, brochure, attendance sheet, minutes ...). */
 interface ProgrammeFile {
@@ -32,6 +33,8 @@ interface ProgrammeFile {
   sha256?: string;
   extractionMethod?: ExtractionMethod;
   ocrConfidence?: number;
+  /** Which reader turned an image into text. */
+  ocrEngine?: 'gemini' | 'tesseract';
   error?: string;
 }
 
@@ -103,6 +106,8 @@ export function TemplateGeneratorPanel() {
   const [photos, setPhotos] = useState<UploadedPhoto[]>([]);
   const [programmeFiles, setProgrammeFiles] = useState<ProgrammeFile[]>([]);
   const [suggestions, setSuggestions] = useState<AutofillSuggestion[] | null>(null);
+  const [aiChecking, setAiChecking] = useState(false);
+  const [aiNote, setAiNote] = useState<string | null>(null);
 
   // Side-by-side Gemini wording refinement state
   const [improvingField, setImprovingField] = useState<string | null>(null);
@@ -144,7 +149,8 @@ export function TemplateGeneratorPanel() {
     setPhotos([]);
     setGenerated(null);
     setWordingSuggestion(null);
-    setSuggestions(null); // programme files are kept; suggestions depend on the template's fields
+    setSuggestions(null);
+    setAiNote(null); // programme files are kept; suggestions depend on the template's fields
     setError(null);
     const nextTpl = templates.find((t) => t.id === id);
     if (nextTpl?.defaultCriterionCode) {
@@ -220,12 +226,14 @@ export function TemplateGeneratorPanel() {
     if (accepted.length === 0) return;
     setProgrammeFiles((prev) => [...prev, ...accepted]);
     setSuggestions(null);
+    setAiNote(null);
 
     await Promise.all(
       accepted.map(async (pf) => {
         try {
           const form = new FormData();
           form.append('file', pf.file);
+          if (institutionConfig.confidentialLocalOnly) form.append('localOnly', 'true');
           const res = await fetch('/api/extract', { method: 'POST', body: form });
           const data = await res.json();
           if (!res.ok) {
@@ -239,6 +247,7 @@ export function TemplateGeneratorPanel() {
             sha256: data.sha256,
             extractionMethod: data.extractionMethod,
             ocrConfidence: data.ocrConfidence,
+            ocrEngine: data.ocrEngine === 'gemini' || data.ocrEngine === 'tesseract' ? data.ocrEngine : undefined,
             error: text.trim() ? undefined : 'No readable text found (it will still be listed as an annexure).',
           });
         } catch (err) {
@@ -251,8 +260,13 @@ export function TemplateGeneratorPanel() {
     );
   };
 
-  /** Runs the from-scratch auto-fill (key-value lines, NER, regex, TextRank) locally in the browser. */
-  const handleSuggestValues = () => {
+  /**
+   * 1. Runs the from-scratch auto-fill (key-value lines, NER, regex, TextRank) in the browser and
+   *    shows its suggestions straight away.
+   * 2. Unless Local-Only Mode is on, asks Gemini to fill the form too. The server keeps only
+   *    answers whose quoted words are found in the files, and the two lists are merged.
+   */
+  const handleSuggestValues = async () => {
     if (!activeTemplate) return;
     const sources = readyProgrammeFiles
       .filter((f) => f.extractedText.trim())
@@ -262,18 +276,70 @@ export function TemplateGeneratorPanel() {
       return;
     }
     setError(null);
-    const result = suggestTemplateValues(activeTemplate, sources, {
+    setAiNote(null);
+    const local = suggestTemplateValues(activeTemplate, sources, {
       departments: institutionConfig.departments,
       venues: institutionConfig.venues,
       organisations: institutionConfig.organisations,
     });
-    setSuggestions(result);
-    notify(
-      result.length ? 'success' : 'info',
-      result.length
-        ? `Found suggestions for ${result.length} of ${activeTemplate.fields.filter((f) => f.type !== 'photo-list').length} fields. Review them before applying.`
-        : 'No field values could be found in these files. Please fill the form manually.'
-    );
+    setSuggestions(local);
+    const fillable = activeTemplate.fields.filter((f) => f.type !== 'photo-list');
+
+    if (institutionConfig.confidentialLocalOnly) {
+      notify(
+        local.length ? 'success' : 'info',
+        local.length
+          ? `Found suggestions for ${local.length} of ${fillable.length} fields (Local-Only Mode). Review them before applying.`
+          : 'No field values could be found in these files. Please fill the form manually.'
+      );
+      return;
+    }
+
+    setAiChecking(true);
+    try {
+      const res = await fetch('/api/ai/autofill-template', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          templateName: activeTemplate.name,
+          fields: fillable.map((f) => ({
+            name: f.name,
+            label: f.label,
+            type: f.type,
+            required: f.required,
+            options: f.options,
+          })),
+          sources,
+          confidentialLocalOnly: institutionConfig.confidentialLocalOnly,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      const aiSuggestions: AutofillSuggestion[] = Array.isArray(data.suggestions) ? data.suggestions : [];
+      const merged = mergeSuggestions(
+        local,
+        aiSuggestions,
+        fillable.map((f) => f.name)
+      );
+      setSuggestions(merged);
+      const rejectedCount = Array.isArray(data.rejected) ? data.rejected.length : 0;
+      setAiNote(
+        typeof data.skipped === 'string'
+          ? data.skipped
+          : `Gemini suggested ${aiSuggestions.length + rejectedCount} value(s); ${aiSuggestions.length} were confirmed in your files${
+              rejectedCount ? ` and ${rejectedCount} could not be confirmed, so they were left out` : ''
+            }.`
+      );
+      notify(
+        merged.length ? 'success' : 'info',
+        merged.length
+          ? `Found suggestions for ${merged.length} of ${fillable.length} fields. Review them before applying.`
+          : 'No field values could be found in these files. Please fill the form manually.'
+      );
+    } catch {
+      setAiNote('Gemini could not be reached, so only local suggestions are shown.');
+    } finally {
+      setAiChecking(false);
+    }
   };
 
   const applySuggestion = (s: AutofillSuggestion) => {
@@ -582,9 +648,12 @@ export function TemplateGeneratorPanel() {
                   Step 1 (optional): Add the programme&apos;s files
                 </p>
                 <p className="text-[11px] text-slate-500 mt-0.5 max-w-xl">
-                  Circular, brochure, attendance sheet, minutes or rough notes. ACCREDORA reads them
-                  and suggests values for the form below. Suggestions are made on this device and
-                  are never applied without your review. The files are listed in the report as annexures.
+                  Circular, poster, brochure, attendance sheet, minutes or rough notes. ACCREDORA
+                  reads them and suggests values for the form below; nothing is filled without your
+                  review. {institutionConfig.confidentialLocalOnly
+                    ? 'Local-Only Mode is on, so files are read on this server only.'
+                    : 'Photos and posters are read with Gemini, and Gemini also checks the files; every Gemini value must quote your file.'}{' '}
+                  The files are listed in the report as annexures.
                 </p>
               </div>
               <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer shrink-0">
@@ -622,7 +691,13 @@ export function TemplateGeneratorPanel() {
                     ) : (
                       <span className="text-slate-500 shrink-0" title={pf.error}>
                         {pf.extractedText.trim()
-                          ? `${pf.extractionMethod === 'ocr' ? 'OCR' : 'Text'} · ${pf.extractedText.length.toLocaleString()} chars`
+                          ? `${
+                              pf.extractionMethod !== 'ocr'
+                                ? 'Text'
+                                : pf.ocrEngine === 'gemini'
+                                ? 'Read by Gemini'
+                                : `OCR${typeof pf.ocrConfidence === 'number' ? ` ${pf.ocrConfidence}%` : ''}`
+                            } · ${pf.extractedText.length.toLocaleString()} chars`
                           : 'No text'}
                       </span>
                     )}
@@ -632,6 +707,7 @@ export function TemplateGeneratorPanel() {
                       onClick={() => {
                         setProgrammeFiles((prev) => prev.filter((x) => x.id !== pf.id));
                         setSuggestions(null);
+                        setAiNote(null);
                       }}
                       className="p-0.5 text-slate-400 hover:text-red-700 shrink-0"
                     >
@@ -646,13 +722,43 @@ export function TemplateGeneratorPanel() {
               <button
                 type="button"
                 onClick={handleSuggestValues}
-                disabled={readingProgrammeFiles || readyProgrammeFiles.length === 0}
+                disabled={readingProgrammeFiles || aiChecking || readyProgrammeFiles.length === 0}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium btn-primary rounded-md disabled:opacity-50"
               >
-                <Wand2 className="w-3.5 h-3.5" />
-                <span>{readingProgrammeFiles ? 'Reading files…' : 'Suggest values from these files'}</span>
+                {aiChecking ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
+                <span>
+                  {readingProgrammeFiles
+                    ? 'Reading files…'
+                    : aiChecking
+                    ? 'Gemini is checking the files…'
+                    : 'Suggest values from these files'}
+                </span>
               </button>
             ) : null}
+
+            {readyProgrammeFiles.some((f) => f.extractedText.trim()) ? (
+              <details className="text-xs">
+                <summary className="text-slate-600 hover:text-slate-900 select-none">
+                  Show the text ACCREDORA read from the files
+                </summary>
+                <div className="mt-2 space-y-2">
+                  {readyProgrammeFiles
+                    .filter((f) => f.extractedText.trim())
+                    .map((f) => (
+                      <div key={f.id} className="bg-white border border-slate-200 rounded-md">
+                        <p className="px-2.5 py-1.5 border-b border-slate-100 text-[11px] font-medium text-slate-700 truncate">
+                          {f.fileName}
+                        </p>
+                        <pre className="px-2.5 py-2 max-h-48 overflow-auto whitespace-pre-wrap font-sans text-[11px] leading-relaxed text-slate-700">
+                          {f.extractedText}
+                        </pre>
+                      </div>
+                    ))}
+                </div>
+              </details>
+            ) : null}
+
+            {aiNote ? <p className="text-[11px] text-slate-500">{aiNote}</p> : null}
 
             {suggestions && suggestions.length > 0 ? (
               <div className="border border-slate-200 bg-white rounded-md">

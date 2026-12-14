@@ -106,6 +106,9 @@ export function UploadClassifyView() {
     try {
       const formData = new FormData();
       formData.append('file', file);
+      // The "Confidential" box is ticked after the file is chosen, so images here are always
+      // read on the server (Tesseract) and never sent to Gemini before staff decide.
+      formData.append('localOnly', 'true');
       const res = await fetch('/api/extract', { method: 'POST', body: formData });
       const data = await res.json();
       if (!res.ok) {

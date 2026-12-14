@@ -126,3 +126,19 @@ test('sentence splitter keeps titles and initials attached to names', () => {
     'Circular No. 14 was issued by K. K. Safwan on time.',
   ]);
 });
+
+test('noisy poster OCR gives no gibberish suggestions and no "Venue:" line as the title', () => {
+  const activityTemplate = SEED_TEMPLATES.find((t) => t.fields.some((f) => /activity title/i.test(f.label)));
+  assert.ok(activityTemplate, 'seed data has an activity template');
+  const ocr = [
+    'ദ്വ 1 = WEDNESDAY ം MAMPETTA iT',
+    '\\ hat =i] bie ꯗ od ഥ 2 J er യ | By 181 ] NY et 0 | ⓘ 4 ക dl Fr So. CR, of ആ be ꠅ Pe 4 ച y / ꠅ ഇ, > » Together for a healthier, stigma-free society a',
+    'Venue: Seminar Hall',
+  ].join('\n');
+  const result = suggestTemplateValues(activityTemplate!, [{ fileName: 'poster.jpeg', text: ocr }]);
+  for (const s of result) {
+    assert.ok(!/=i\]|ꯗ|\biT\b/.test(s.value), `no gibberish in ${s.fieldName}: ${s.value}`);
+    assert.ok(!/^venue:/i.test(s.value), `labelled line not used as ${s.fieldName}`);
+  }
+  assert.ok(result.some((s) => s.value === 'Seminar Hall'));
+});

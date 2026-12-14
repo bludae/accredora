@@ -24,6 +24,7 @@ import type { EvidenceTemplate, TemplateField } from '@/lib/types';
 import { extractEntitiesRuleBased, extractIndianDates, type NerOptions } from './ner';
 import { summarizeExtractiveTextRank } from './keywords';
 import { porterStem, splitSentences } from './text';
+import { cleanExtractedText, weekdayConsistency } from './text-quality';
 
 export interface AutofillSource {
   fileName: string;
@@ -308,7 +309,14 @@ export function suggestTemplateValues(
   sources: AutofillSource[],
   nerOptions: NerOptions = {}
 ): AutofillSuggestion[] {
-  const usable = sources.filter((s) => s && typeof s.text === 'string' && s.text.trim().length > 0);
+  // Weekday names survive OCR better than whole lines, so they are checked on the raw text.
+  const rawCombined = sources.map((s) => (typeof s?.text === 'string' ? s.text : '')).join('\n\n');
+  // OCR of posters and photos can contain gibberish lines; drop them before anything else
+  // reads the text (clean PDF/Word text passes through unchanged).
+  const usable = sources
+    .filter((s) => s && typeof s.text === 'string' && s.text.trim().length > 0)
+    .map((s) => ({ ...s, text: cleanExtractedText(s.text).text }))
+    .filter((s) => s.text.length > 0);
   if (usable.length === 0) return [];
 
   const combined = usable.map((s) => s.text).join('\n\n');
@@ -346,10 +354,29 @@ export function suggestTemplateValues(
       found = roleFallback(field, role, combined, usable, entities);
     }
 
+    if (found && field.type === 'date') {
+      found = checkWeekday(found, rawCombined);
+    }
     if (found) suggestions.push(found);
   }
 
   return suggestions;
+}
+
+/** Lowers confidence when the file names a weekday that does not fit the suggested date. */
+export function checkWeekday(s: AutofillSuggestion, text: string): AutofillSuggestion {
+  const verdict = weekdayConsistency(s.value, text);
+  if (verdict === 'mismatch') {
+    return {
+      ...s,
+      confidence: 'low',
+      method: `${s.method} · the weekday written in the file does not fall on this date, please check`,
+    };
+  }
+  if (verdict === 'match' && s.confidence === 'low') {
+    return { ...s, confidence: 'medium', method: `${s.method} · weekday in the file matches` };
+  }
+  return s;
 }
 
 function roleFallback(
@@ -431,7 +458,9 @@ function roleFallback(
             l.length >= 8 &&
             l.length <= 100 &&
             /(workshop|seminar|webinar|programme|program|competition|celebration|day|fest|lecture|training|camp|drive|orientation|conference)/i.test(l) &&
-            !/college|university/i.test(l)
+            !/college|university/i.test(l) &&
+            // "Venue: Seminar Hall" is a labelled detail line, not the programme's name.
+            !/^[A-Za-z][A-Za-z /&.()-]{1,30}:\s*\S/.test(l)
         );
       return make(heading || null, 'low', 'Heading line that looks like a programme name');
     }
