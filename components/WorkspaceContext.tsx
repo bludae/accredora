@@ -248,6 +248,15 @@ function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<strin
   return out;
 }
 
+/**
+ * Deep-copies plain JSON-like data so nested `undefined` values (which Firestore rejects)
+ * are dropped. Only use on plain data (maps/lists/strings/numbers), never on FieldValue sentinels.
+ */
+function toFirestorePlain<T>(value: T | undefined): T | undefined {
+  if (value === undefined || value === null) return undefined;
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
@@ -861,6 +870,27 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
             extractionMethod: newRecord.extractionMethod,
             documentClass: newRecord.documentClass,
             isConfidential: newRecord.isConfidential,
+            // ML / quality metadata: previously dropped in cloud mode, which silently disabled
+            // perceptual-duplicate checks, entity display and evidence linking after a reload.
+            // Limits mirror isValidEvidenceExtensions() in firestore.rules.
+            ocrConfidence:
+              typeof newRecord.ocrConfidence === 'number'
+                ? Math.max(0, Math.min(100, newRecord.ocrConfidence))
+                : undefined,
+            exifDate: newRecord.exifDate?.slice(0, 64),
+            dHash: newRecord.dHash?.slice(0, 64),
+            modelUsed: newRecord.modelUsed?.slice(0, 80),
+            llmFallback: newRecord.llmFallback,
+            topContributingWords: toFirestorePlain(newRecord.topContributingWords?.slice(0, 20)),
+            entities: toFirestorePlain(newRecord.entities),
+            keywords: toFirestorePlain(newRecord.keywords),
+            criterionSuggestions: toFirestorePlain(newRecord.criterionSuggestions?.slice(0, 10)),
+            secondOpinionAgreement: newRecord.secondOpinionAgreement,
+            secondOpinionCriterionIds: newRecord.secondOpinionCriterionIds?.slice(0, 20),
+            qualityFlags: toFirestorePlain(newRecord.qualityFlags),
+            photoType: newRecord.photoType?.slice(0, 120),
+            photoCaption: newRecord.photoCaption?.slice(0, 400),
+            linkedEvidenceId: newRecord.linkedEvidenceId?.slice(0, 128),
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
