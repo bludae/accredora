@@ -69,7 +69,7 @@ export function AuditRbacView() {
           <button
             type="button"
             onClick={handleExportAuditCsv}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-900 bg-white border border-slate-300 rounded-md hover:bg-slate-100 whitespace-nowrap"
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-900 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors whitespace-nowrap"
           >
             <Download className="w-4 h-4" />
             <span>Export Audit CSV</span>
@@ -78,7 +78,7 @@ export function AuditRbacView() {
       />
 
       {/* Section 1: Real-Time Immutable Activity Audit Log */}
-      <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <section className="card overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
@@ -109,7 +109,7 @@ export function AuditRbacView() {
                 value={logSearch}
                 onChange={(e) => setLogSearch(e.target.value)}
                 placeholder="Filter by actor, action code, resource ID, or summary..."
-                className="w-full pl-9 pr-3 py-1.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full pl-9 pr-3 py-1.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-600"
               />
             </div>
 
@@ -121,7 +121,7 @@ export function AuditRbacView() {
                 id="audit-resource-filter"
                 value={resourceFilter}
                 onChange={(e) => setResourceFilter(e.target.value as 'all' | AuditResourceType)}
-                className="px-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="px-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-brand-600"
               >
                 <option value="all">All Resources</option>
                 <option value="evidence">Evidence</option>
@@ -138,7 +138,7 @@ export function AuditRbacView() {
                 id="audit-role-filter"
                 value={roleFilter}
                 onChange={(e) => setRoleFilter(e.target.value as 'all' | UserRole)}
-                className="px-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="px-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-brand-600"
               >
                 <option value="all">All Roles</option>
                 <option value="admin">Admin</option>
@@ -190,7 +190,7 @@ export function AuditRbacView() {
       {/* Section 2: RBAC Directory & Permission Matrix */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Team Role Assignment Directory */}
-        <section className="lg:col-span-6 bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <section className="lg:col-span-6 card overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-200">
             <h2 className="text-base font-semibold text-slate-900">
               Institutional Directory & Role Assignment
@@ -226,7 +226,7 @@ export function AuditRbacView() {
                       aria-label={`Assign role for ${member.displayName}`}
                       value={member.role}
                       onChange={(e) => updateUserRole(member.id, e.target.value as UserRole)}
-                      className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-600"
                     >
                       <option value="admin">Admin</option>
                       <option value="staff">Staff</option>
@@ -244,7 +244,7 @@ export function AuditRbacView() {
         </section>
 
         {/* Enterprise RBAC Permission Matrix */}
-        <section className="lg:col-span-6 bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <section className="lg:col-span-6 card overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-200">
             <h2 className="text-base font-semibold text-slate-900">
               RBAC Privilege Enforcement Matrix

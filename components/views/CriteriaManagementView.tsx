@@ -254,7 +254,7 @@ export function CriteriaManagementView() {
             <button
               type="button"
               onClick={handleExportCsv}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Export CSV</span>
@@ -274,7 +274,7 @@ export function CriteriaManagementView() {
                 <button
                   type="button"
                   onClick={() => csvInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors whitespace-nowrap"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   <span>Import CSV</span>
@@ -282,7 +282,7 @@ export function CriteriaManagementView() {
                 <button
                   type="button"
                   onClick={() => setRefPanelOpen((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors whitespace-nowrap"
                 >
                   <Building2 className="w-3.5 h-3.5" />
                   <span>College Lists</span>
@@ -290,7 +290,7 @@ export function CriteriaManagementView() {
                 <button
                   type="button"
                   onClick={openNewForm}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium btn-primary rounded-md whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add Indicator</span>
@@ -319,7 +319,7 @@ export function CriteriaManagementView() {
                 type="checkbox"
                 checked={replaceOnImport}
                 onChange={(e) => setReplaceOnImport(e.target.checked)}
-                className="rounded border-amber-400 text-slate-900 focus:ring-blue-600"
+                className="rounded border-amber-400 text-slate-900 focus:ring-brand-600"
               />
               <span>Replace existing on CSV import</span>
             </label>
@@ -340,7 +340,7 @@ export function CriteriaManagementView() {
 
       {/* Admin-Editable College Reference Lists (Appendix B: Departments, Venues, Organisations) */}
       {refPanelOpen && can('manage_criteria') ? (
-        <section className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
+        <section className="card p-6 space-y-4">
           <div className="flex items-center justify-between border-b border-slate-200 pb-3">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
@@ -377,7 +377,7 @@ export function CriteriaManagementView() {
                 <button
                   type="button"
                   onClick={() => void addRefItem('departments', newDept, () => setNewDept(''))}
-                  className="px-3 py-1.5 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800"
+                  className="px-3 py-1.5 text-xs font-medium btn-primary rounded-md"
                 >
                   Add
                 </button>
@@ -415,7 +415,7 @@ export function CriteriaManagementView() {
                 <button
                   type="button"
                   onClick={() => void addRefItem('venues', newVenue, () => setNewVenue(''))}
-                  className="px-3 py-1.5 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800"
+                  className="px-3 py-1.5 text-xs font-medium btn-primary rounded-md"
                 >
                   Add
                 </button>
@@ -453,7 +453,7 @@ export function CriteriaManagementView() {
                 <button
                   type="button"
                   onClick={() => void addRefItem('organisations', newOrg, () => setNewOrg(''))}
-                  className="px-3 py-1.5 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800"
+                  className="px-3 py-1.5 text-xs font-medium btn-primary rounded-md"
                 >
                   Add
                 </button>
@@ -483,7 +483,7 @@ export function CriteriaManagementView() {
         <form
           onSubmit={handleSubmit}
           noValidate
-          className="bg-white border border-slate-200 rounded-lg p-6 space-y-4"
+          className="card p-6 space-y-4"
         >
           <div className="flex items-center justify-between border-b border-slate-200 pb-3">
             <h2 className="text-base font-semibold text-slate-900">
@@ -514,7 +514,7 @@ export function CriteriaManagementView() {
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 placeholder="e.g., 3.3.1"
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md disabled:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md disabled:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-600"
               />
               {errors.code ? <p className="mt-1 text-xs text-red-700">{errors.code}</p> : null}
             </div>
@@ -534,7 +534,7 @@ export function CriteriaManagementView() {
                 value={standardId}
                 onChange={(e) => handleStandardSelect(e.target.value)}
                 placeholder="e.g., C1, C2..."
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md disabled:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md disabled:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-600"
               />
               <datalist id="naac-group-ids">
                 {standardGroups.map((g) => (
@@ -558,7 +558,7 @@ export function CriteriaManagementView() {
                 value={standardTitle}
                 onChange={(e) => setStandardTitle(e.target.value)}
                 placeholder="e.g., Criterion 1: Curricular Aspects"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md disabled:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md disabled:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-600"
               />
               {errors.standardTitle ? (
                 <p className="mt-1 text-xs text-red-700">{errors.standardTitle}</p>
@@ -575,7 +575,7 @@ export function CriteriaManagementView() {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g., Functional MoUs and Industry Collaborations"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-600"
               />
               {errors.title ? <p className="mt-1 text-xs text-red-700">{errors.title}</p> : null}
             </div>
@@ -590,7 +590,7 @@ export function CriteriaManagementView() {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Specify the exact institutional documentation expected for this NAAC metric..."
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-600"
               />
               {errors.description ? (
                 <p className="mt-1 text-xs text-red-700">{errors.description}</p>
@@ -607,7 +607,7 @@ export function CriteriaManagementView() {
                 value={keywordHintsText}
                 onChange={(e) => setKeywordHintsText(e.target.value)}
                 placeholder="e.g., seminar, workshop, research publication, MoU, IPR"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-600"
               />
             </div>
 
@@ -619,7 +619,7 @@ export function CriteriaManagementView() {
                 id="crit-dept"
                 value={department}
                 onChange={(e) => setDepartment(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-brand-600"
               >
                 {institutionConfig.departments.map((d) => (
                   <option key={d} value={d}>
@@ -643,7 +643,7 @@ export function CriteriaManagementView() {
                 id="crit-assignee"
                 value={assigneeId}
                 onChange={(e) => setAssigneeId(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-brand-600"
               >
                 {users.map((u) => (
                   <option key={u.uid} value={u.uid}>
@@ -668,7 +668,7 @@ export function CriteriaManagementView() {
                   max={50}
                   value={requiredCount}
                   onChange={(e) => setRequiredCount(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-600"
                 />
                 {errors.requiredCount ? (
                   <p className="mt-1 text-xs text-red-700">{errors.requiredCount}</p>
@@ -684,7 +684,7 @@ export function CriteriaManagementView() {
                   type="date"
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-600"
                 />
                 {errors.dueDate ? (
                   <p className="mt-1 text-xs text-red-700">{errors.dueDate}</p>
@@ -700,13 +700,13 @@ export function CriteriaManagementView() {
                 setFormOpen(false);
                 resetForm();
               }}
-              className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100"
+              className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-4 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800"
+              className="px-4 py-2 text-xs font-medium btn-primary rounded-md"
             >
               {editingId ? 'Save Changes' : 'Create Indicator'}
             </button>
@@ -754,7 +754,7 @@ export function CriteriaManagementView() {
       </div>
 
       {/* Criteria Matrix Table */}
-      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <div className="card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>

@@ -214,7 +214,10 @@ export function resolveCitations(markdown: string, citable: CitableEvidence[]): 
   // Tidy spaces left where an invalid citation was removed
   body = body.replace(/[ \t]+([.,;:])/g, '$1');
 
-  const citedEvidence = used.map((k) => byKey.get(k)!);
+  // List references in E1, E2, E3… order so the table is easy to scan.
+  const citedEvidence = [...used]
+    .sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)))
+    .map((k) => byKey.get(k)!);
   const references = citedEvidence.length
     ? `\n\n## Evidence References\n\n| Ref | Evidence | File | Department | Status |\n| --- | --- | --- | --- | --- |\n${citedEvidence
         .map(
