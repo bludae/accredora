@@ -269,11 +269,19 @@ export function preprocessTokens(text: string, options: PreprocessOptions = {}):
 /**
  * Split raw text into clean sentences for summarization and chunking.
  */
+// Full stops that do NOT end a sentence: titles and common abbreviations ("Dr. Anitha Nair",
+// "Circular No. 14") and initials ("K. K. Safwan"). They are masked before splitting.
+const ABBREVIATION_RE = /\b(Dr|Prof|Mr|Mrs|Ms|Fr|Sr|Rev|Adv|Smt|Shri|Sri|St|No|Nos|Vol|Dept|Govt|Ltd|Pvt|Co|Inc|Asst|Assoc|vs)\./g;
+const INITIAL_RE = /\b([A-Z])\.(?=\s+[A-Z])/g;
+const MASKED_DOT = '\u2024'; // ONE DOT LEADER, restored to "." after splitting
+
 export function splitSentences(text: string): string[] {
   if (!text) return [];
   return text
     .replace(/\r\n/g, '\n')
+    .replace(ABBREVIATION_RE, `$1${MASKED_DOT}`)
+    .replace(INITIAL_RE, `$1${MASKED_DOT}`)
     .split(/(?<=[.!?])\s+|\n{2,}/)
-    .map((s) => s.replace(/\s+/g, ' ').trim())
+    .map((s) => s.split(MASKED_DOT).join('.').replace(/\s+/g, ' ').trim())
     .filter((s) => s.length >= 12);
 }
