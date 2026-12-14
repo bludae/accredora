@@ -254,15 +254,8 @@ export function ReviewQueueView() {
         <EmptyState
           title="Review queue is clear"
           description="No evidence items currently match this review filter. New low-confidence predictions or flagged uploads will appear here automatically."
-          action={
-            <button
-              type="button"
-              onClick={() => setFilter('all')}
-              className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
-            >
-              Show All Queue Items
-            </button>
-          }
+          actionLabel="Show All Queue Items"
+          onAction={() => setFilter('all')}
         />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
