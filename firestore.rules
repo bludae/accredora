@@ -33,65 +33,63 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    function isBootstrappedAdmin() {
-      return isVerified() && request.auth.token.email == 'safwancgm@gmail.com';
+    function userDocExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
     function isAdmin() {
       return isVerified() && (
-        isBootstrappedAdmin() ||
+        request.auth.token.role == 'admin' ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
 
+    function isApprovedMember() {
+      return isVerified() && (
+        isAdmin() ||
+        request.auth.token.approved == true ||
+        (
+          userDocExists() &&
+          userDoc().approvalStatus == 'approved' &&
+          userDoc().role in ['admin', 'staff', 'reviewer']
+        )
+      );
+    }
+
     function isReviewer() {
-      return isVerified() &&
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'reviewer';
+      return isApprovedMember() &&
+        !isAdmin() &&
+        userDocExists() &&
+        userDoc().role == 'reviewer';
+    }
+
+    function isStaffOrAdmin() {
+      return isApprovedMember() && !isReviewer();
     }
 
     function isBoundedString(val, minLen, maxLen) {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
     }
 
-    function isOptionalBoundedString(data, key, maxLen) {
-      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
-    }
-
-    function isOptionalBool(data, key) {
-      return !(key in data) || data[key] is bool;
-    }
-
-    function isOptionalNumber(data, key, minVal, maxVal) {
-      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
-    }
-
     function isValidStringList(arr, maxItems) {
       return arr is list && arr.size() <= maxItems && (arr.size() == 0 || arr[0] is string);
-    }
-
-    function isOptionalStringList(data, key, maxItems) {
-      return !(key in data) || isValidStringList(data[key], maxItems);
-    }
-
-    function isValidDocumentClass(val) {
-      return val in [
-        'event_report', 'workshop_report', 'certificate', 'circular_notice',
-        'mou', 'meeting_minutes', 'activity_report', 'achievement_report',
-        'feedback_form', 'other'
-      ];
     }
 
     // --- Validation Blueprints (Pillar 2: Anti-Update-Gap) ---
 
     function isValidUserProfile(data) {
-      return data.keys().hasAll(['uid', 'displayName', 'department', 'title', 'role', 'visibility', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'displayName', 'department', 'title', 'role', 'visibility', 'createdAt', 'updatedAt']) &&
+      return data.keys().hasAll(['uid', 'displayName', 'department', 'title', 'role', 'approvalStatus', 'visibility', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'department', 'title', 'role', 'approvalStatus', 'visibility', 'createdAt', 'updatedAt']) &&
         isValidId(data.uid) &&
         isBoundedString(data.displayName, 1, 120) &&
         isBoundedString(data.department, 1, 120) &&
         isBoundedString(data.title, 1, 120) &&
         data.role in ['admin', 'staff', 'reviewer'] &&
+        data.approvalStatus in ['pending', 'approved', 'rejected'] &&
         data.visibility == 'institution' &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -122,8 +120,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'code', 'standardId', 'standardTitle', 'title', 'description',
           'department', 'assigneeId', 'assigneeName', 'requiredCount',
-          'dueDate', 'status', 'visibility', 'createdBy', 'createdAt', 'updatedAt',
-          'keywordHints', 'isPlaceholder', 'placeholderNote'
+          'dueDate', 'status', 'visibility', 'createdBy', 'createdAt', 'updatedAt'
         ]) &&
         isBoundedString(data.code, 2, 32) &&
         isValidId(data.standardId) &&
@@ -139,59 +136,7 @@ service cloud.firestore {
         data.visibility == 'institution' &&
         isValidId(data.createdBy) &&
         data.createdAt is timestamp &&
-        data.updatedAt is timestamp &&
-        isOptionalStringList(data, 'keywordHints', 30) &&
-        isOptionalBool(data, 'isPlaceholder') &&
-        isOptionalBoundedString(data, 'placeholderNote', 400);
-    }
-
-    function isValidEvidenceCore(data) {
-      return isBoundedString(data.title, 2, 240) &&
-        isBoundedString(data.fileName, 1, 240) &&
-        isBoundedString(data.fileType, 2, 40) &&
-        data.fileSizeBytes is int && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 524288000 &&
-        isBoundedString(data.department, 2, 120) &&
-        isBoundedString(data.summary, 1, 2500) &&
-        isValidStringList(data.criterionIds, 20) &&
-        isValidStringList(data.tags, 15) &&
-        data.aiConfidence is number && data.aiConfidence >= 0 && data.aiConfidence <= 100 &&
-        isBoundedString(data.aiRationale, 0, 1500) &&
-        isValidStringList(data.aiGaps, 15) &&
-        data.status in ['pending', 'under_review', 'verified', 'rejected', 'archived'] &&
-        isBoundedString(data.reviewNote, 0, 1000) &&
-        isBoundedString(data.reviewedBy, 0, 128) &&
-        isValidId(data.uploadedBy) &&
-        isBoundedString(data.uploadedByName, 1, 120) &&
-        isBoundedString(data.version, 1, 32) &&
-        data.visibility == 'institution' &&
-        data.createdAt is timestamp &&
         data.updatedAt is timestamp;
-    }
-
-    function isValidEvidenceExtensions(data) {
-      return isOptionalBool(data, 'isDemo') &&
-        isOptionalBool(data, 'isConfidential') &&
-        isOptionalBoundedString(data, 'storagePath', 512) &&
-        isOptionalBoundedString(data, 'downloadUrl', 2048) &&
-        isOptionalBoundedString(data, 'sha256', 128) &&
-        isOptionalBoundedString(data, 'extractedText', 20000) &&
-        (!('extractionMethod' in data) || data.extractionMethod in ['text-layer', 'ocr', 'none']) &&
-        isOptionalNumber(data, 'ocrConfidence', 0, 100) &&
-        isOptionalBoundedString(data, 'exifDate', 64) &&
-        isOptionalBoundedString(data, 'dHash', 64) &&
-        (!('documentClass' in data) || isValidDocumentClass(data.documentClass)) &&
-        isOptionalBoundedString(data, 'modelUsed', 80) &&
-        isOptionalBool(data, 'llmFallback') &&
-        (!('topContributingWords' in data) || (data.topContributingWords is list && data.topContributingWords.size() <= 20)) &&
-        (!('entities' in data) || data.entities is map) &&
-        (!('keywords' in data) || data.keywords is map) &&
-        (!('criterionSuggestions' in data) || (data.criterionSuggestions is list && data.criterionSuggestions.size() <= 10)) &&
-        (!('secondOpinionAgreement' in data) || data.secondOpinionAgreement in ['agree', 'disagree', 'unavailable']) &&
-        isOptionalStringList(data, 'secondOpinionCriterionIds', 20) &&
-        (!('qualityFlags' in data) || data.qualityFlags is map) &&
-        isOptionalBoundedString(data, 'photoType', 120) &&
-        isOptionalBoundedString(data, 'photoCaption', 400) &&
-        isOptionalBoundedString(data, 'linkedEvidenceId', 128);
     }
 
     function isValidEvidence(data) {
@@ -204,17 +149,32 @@ service cloud.firestore {
         data.keys().hasOnly([
           'title', 'fileName', 'fileType', 'fileSizeBytes', 'department',
           'summary', 'criterionIds', 'tags', 'aiConfidence', 'aiRationale',
-          'aiGaps', 'status', 'reviewNote', 'reviewedBy', 'uploadedBy',
-          'uploadedByName', 'version', 'visibility', 'createdAt', 'updatedAt',
-          'isDemo', 'isConfidential', 'storagePath', 'downloadUrl', 'sha256',
-          'extractedText', 'extractionMethod', 'ocrConfidence', 'exifDate', 'dHash',
-          'documentClass', 'modelUsed', 'llmFallback', 'topContributingWords',
-          'entities', 'keywords', 'criterionSuggestions', 'secondOpinionAgreement',
-          'secondOpinionCriterionIds', 'qualityFlags', 'photoType', 'photoCaption',
-          'linkedEvidenceId'
+          'aiGaps', 'sensitivity', 'aiVerifiedByHuman', 'status', 'reviewNote',
+          'reviewedBy', 'uploadedBy', 'uploadedByName', 'version', 'visibility',
+          'createdAt', 'updatedAt'
         ]) &&
-        isValidEvidenceCore(data) &&
-        isValidEvidenceExtensions(data);
+        isBoundedString(data.title, 2, 240) &&
+        isBoundedString(data.fileName, 1, 240) &&
+        isBoundedString(data.fileType, 2, 40) &&
+        data.fileSizeBytes is int && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 524288000 &&
+        isBoundedString(data.department, 2, 120) &&
+        isBoundedString(data.summary, 1, 2500) &&
+        isValidStringList(data.criterionIds, 20) &&
+        isValidStringList(data.tags, 15) &&
+        data.aiConfidence is number && data.aiConfidence >= 0 && data.aiConfidence <= 100 &&
+        isBoundedString(data.aiRationale, 0, 1500) &&
+        isValidStringList(data.aiGaps, 15) &&
+        (!('sensitivity' in data) || data.sensitivity in ['standard', 'confidential']) &&
+        (!('aiVerifiedByHuman' in data) || data.aiVerifiedByHuman is bool) &&
+        data.status in ['pending', 'under_review', 'verified', 'rejected', 'archived'] &&
+        isBoundedString(data.reviewNote, 0, 1000) &&
+        isBoundedString(data.reviewedBy, 0, 128) &&
+        isValidId(data.uploadedBy) &&
+        isBoundedString(data.uploadedByName, 1, 120) &&
+        isBoundedString(data.version, 1, 32) &&
+        data.visibility == 'institution' &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
     }
 
     function isValidGeneratedDoc(data) {
@@ -226,7 +186,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'title', 'documentType', 'standardId', 'contentMarkdown',
           'citedEvidenceIds', 'status', 'authorId', 'authorName',
-          'visibility', 'createdAt', 'updatedAt', 'isDemo'
+          'visibility', 'createdAt', 'updatedAt'
         ]) &&
         isBoundedString(data.title, 2, 240) &&
         data.documentType in ['self_assessment', 'criterion_narrative', 'gap_remediation', 'executive_summary'] &&
@@ -237,7 +197,6 @@ service cloud.firestore {
         isValidId(data.authorId) &&
         isBoundedString(data.authorName, 1, 120) &&
         data.visibility == 'institution' &&
-        isOptionalBool(data, 'isDemo') &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -251,7 +210,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'cycleName', 'accreditingBody', 'targetDate', 'includedDocumentIds',
           'checklistCompleted', 'readinessScore', 'status', 'ownerId',
-          'visibility', 'createdAt', 'updatedAt', 'filenamePattern'
+          'visibility', 'createdAt', 'updatedAt'
         ]) &&
         isBoundedString(data.cycleName, 2, 160) &&
         isBoundedString(data.accreditingBody, 2, 160) &&
@@ -262,7 +221,6 @@ service cloud.firestore {
         data.status in ['draft', 'in_review', 'locked', 'submitted'] &&
         isValidId(data.ownerId) &&
         data.visibility == 'institution' &&
-        isOptionalBoundedString(data, 'filenamePattern', 120) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -280,108 +238,9 @@ service cloud.firestore {
         isBoundedString(data.actorName, 1, 120) &&
         data.actorRole in ['admin', 'staff', 'reviewer'] &&
         isBoundedString(data.action, 2, 64) &&
-        data.resourceType in ['evidence', 'criterion', 'document', 'submission', 'user', 'model', 'template', 'system'] &&
+        data.resourceType in ['evidence', 'criterion', 'document', 'submission', 'user', 'system'] &&
         isBoundedString(data.resourceId, 1, 128) &&
         isBoundedString(data.summary, 2, 500) &&
-        data.visibility == 'institution' &&
-        data.createdAt is timestamp;
-    }
-
-    function isValidTemplate(data) {
-      return data.keys().hasAll([
-          'id', 'name', 'description', 'defaultDocumentClass',
-          'headerTitle', 'headerSubtitle', 'footerText', 'fields', 'visibility', 'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
-          'id', 'name', 'description', 'defaultDocumentClass', 'defaultCriterionCode',
-          'headerTitle', 'headerSubtitle', 'footerText', 'fields', 'visibility', 'updatedAt'
-        ]) &&
-        isValidId(data.id) &&
-        isBoundedString(data.name, 2, 160) &&
-        isBoundedString(data.description, 0, 600) &&
-        isValidDocumentClass(data.defaultDocumentClass) &&
-        isOptionalBoundedString(data, 'defaultCriterionCode', 32) &&
-        isBoundedString(data.headerTitle, 2, 200) &&
-        isBoundedString(data.headerSubtitle, 0, 240) &&
-        isBoundedString(data.footerText, 0, 300) &&
-        data.fields is list && data.fields.size() <= 40 &&
-        data.visibility == 'institution' &&
-        data.updatedAt is timestamp;
-    }
-
-    function isValidTrainingSample(data) {
-      return data.keys().hasAll(['label', 'text', 'source', 'createdBy', 'visibility', 'createdAt']) &&
-        data.keys().hasOnly(['label', 'text', 'source', 'split', 'createdBy', 'visibility', 'createdAt']) &&
-        isValidDocumentClass(data.label) &&
-        isBoundedString(data.text, 5, 12000) &&
-        data.source in ['synthetic', 'reviewer'] &&
-        (!('split' in data) || data.split in ['train', 'test']) &&
-        isValidId(data.createdBy) &&
-        data.visibility == 'institution' &&
-        data.createdAt is timestamp;
-    }
-
-    function isValidInstitutionConfig(data) {
-      return data.keys().hasAll([
-          'institutionName', 'location', 'accreditingBody', 'departments', 'venues',
-          'organisations', 'activeModelId', 'confidenceThreshold', 'confidentialLocalOnly',
-          'filenamePattern', 'visibility', 'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
-          'institutionName', 'location', 'accreditingBody', 'departments', 'venues',
-          'organisations', 'activeModelId', 'confidenceThreshold', 'confidentialLocalOnly',
-          'filenamePattern', 'lastTrainedAt', 'previousMetrics', 'latestMetrics',
-          'visibility', 'updatedAt'
-        ]) &&
-        isBoundedString(data.institutionName, 2, 200) &&
-        isBoundedString(data.location, 2, 200) &&
-        isBoundedString(data.accreditingBody, 2, 200) &&
-        isValidStringList(data.departments, 80) &&
-        isValidStringList(data.venues, 80) &&
-        isValidStringList(data.organisations, 80) &&
-        data.activeModelId in ['naive_bayes', 'logistic_regression', 'linear_svm', 'knn'] &&
-        data.confidenceThreshold is number && data.confidenceThreshold >= 0.1 && data.confidenceThreshold <= 0.99 &&
-        data.confidentialLocalOnly is bool &&
-        isBoundedString(data.filenamePattern, 3, 120) &&
-        isOptionalBoundedString(data, 'lastTrainedAt', 64) &&
-        (!('previousMetrics' in data) || data.previousMetrics is map) &&
-        (!('latestMetrics' in data) || data.latestMetrics is map) &&
-        data.visibility == 'institution' &&
-        data.updatedAt is timestamp;
-    }
-
-    function isValidMlModelRecord(data) {
-      return data.keys().hasAll(['modelId', 'storagePath', 'accuracy', 'macroF1', 'sampleCount', 'trainedBy', 'visibility', 'createdAt']) &&
-        data.keys().hasOnly(['modelId', 'storagePath', 'accuracy', 'macroF1', 'sampleCount', 'trainedBy', 'visibility', 'createdAt']) &&
-        data.modelId in ['naive_bayes', 'logistic_regression', 'linear_svm', 'knn'] &&
-        isBoundedString(data.storagePath, 1, 512) &&
-        data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 1 &&
-        data.macroF1 is number && data.macroF1 >= 0 && data.macroF1 <= 1 &&
-        data.sampleCount is int && data.sampleCount >= 1 && data.sampleCount <= 100000 &&
-        isValidId(data.trainedBy) &&
-        data.visibility == 'institution' &&
-        data.createdAt is timestamp;
-    }
-
-    function isValidCriterionEmbedding(data) {
-      return data.keys().hasAll(['criterionId', 'contentHash', 'model', 'vector', 'visibility', 'updatedAt']) &&
-        data.keys().hasOnly(['criterionId', 'contentHash', 'model', 'vector', 'visibility', 'updatedAt']) &&
-        isValidId(data.criterionId) &&
-        isBoundedString(data.contentHash, 8, 128) &&
-        isBoundedString(data.model, 2, 80) &&
-        data.vector is list && data.vector.size() <= 3072 &&
-        data.visibility == 'institution' &&
-        data.updatedAt is timestamp;
-    }
-
-    function isValidEvidenceChunk(data) {
-      return data.keys().hasAll(['evidenceId', 'chunkIndex', 'text', 'uploadedBy', 'visibility', 'createdAt']) &&
-        data.keys().hasOnly(['evidenceId', 'chunkIndex', 'text', 'vector', 'uploadedBy', 'visibility', 'createdAt']) &&
-        isValidId(data.evidenceId) &&
-        data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 500 &&
-        isBoundedString(data.text, 1, 4000) &&
-        (!('vector' in data) || (data.vector is list && data.vector.size() <= 3072)) &&
-        isValidId(data.uploadedBy) &&
         data.visibility == 'institution' &&
         data.createdAt is timestamp;
     }
@@ -390,14 +249,14 @@ service cloud.firestore {
 
     // 1. Users (Public Directory Profile - PII Isolated)
     match /users/{userId} {
-      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || existing().visibility == 'institution');
-      allow list: if isSignedIn() && existing().visibility == 'institution';
+      allow get: if isValidId(userId) && (isOwner(userId) || (isApprovedMember() && existing().visibility == 'institution'));
+      allow list: if isApprovedMember() && existing().visibility == 'institution';
       allow create: if isVerified() && isValidId(userId) && isValidUserProfile(incoming()) &&
         incoming().uid == userId &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         (
-          (isOwner(userId) && incoming().role == 'staff') ||
+          (isOwner(userId) && incoming().role == 'staff' && incoming().approvalStatus == 'pending') ||
           isAdmin()
         );
       allow update: if isVerified() && isValidId(userId) && isValidUserProfile(incoming()) &&
@@ -438,20 +297,21 @@ service cloud.firestore {
 
     // 3. Accreditation Criteria
     match /criteria/{criterionId} {
-      allow get: if isSignedIn() && isValidId(criterionId) && existing().visibility == 'institution';
-      allow list: if isSignedIn() && existing().visibility == 'institution';
+      allow get: if isApprovedMember() && isValidId(criterionId) && existing().visibility == 'institution';
+      allow list: if isApprovedMember() && existing().visibility == 'institution';
       allow create: if isVerified() && isValidId(criterionId) && isValidCriterion(incoming()) &&
         incoming().createdBy == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         isAdmin();
-      allow update: if isVerified() && isValidId(criterionId) && isValidCriterion(incoming()) &&
+      allow update: if isApprovedMember() && isValidId(criterionId) && isValidCriterion(incoming()) &&
         incoming().createdBy == existing().createdBy &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
           isAdmin() ||
           (
+            isStaffOrAdmin() &&
             existing().status != 'archived' &&
             existing().assigneeId == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly(['description', 'dueDate', 'updatedAt'])
@@ -462,85 +322,74 @@ service cloud.firestore {
 
     // 4. Evidence Artifacts Repository
     match /evidence/{evidenceId} {
-      allow get: if isSignedIn() && isValidId(evidenceId) && (existing().uploadedBy == request.auth.uid || existing().visibility == 'institution');
-      allow list: if isSignedIn() && (existing().uploadedBy == request.auth.uid || existing().visibility == 'institution');
-      allow create: if isVerified() && isValidId(evidenceId) && isValidEvidence(incoming()) &&
+      allow get: if isApprovedMember() && isValidId(evidenceId) && (existing().uploadedBy == request.auth.uid || existing().visibility == 'institution');
+      allow list: if isApprovedMember() && (existing().uploadedBy == request.auth.uid || existing().visibility == 'institution');
+      allow create: if isStaffOrAdmin() && isValidId(evidenceId) && isValidEvidence(incoming()) &&
         incoming().uploadedBy == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        (isAdmin() || (!isReviewer() && incoming().status in ['pending', 'under_review']));
-      allow update: if isVerified() && isValidId(evidenceId) && isValidEvidence(incoming()) &&
+        (isAdmin() || incoming().status in ['pending', 'under_review']);
+      allow update: if isStaffOrAdmin() && isValidId(evidenceId) && isValidEvidence(incoming()) &&
         incoming().uploadedBy == existing().uploadedBy &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
           isAdmin() ||
           (
-            isReviewer() &&
-            existing().status != 'archived' &&
-            incoming().status == existing().status &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'documentClass', 'criterionIds', 'reviewNote', 'qualityFlags', 'linkedEvidenceId', 'updatedAt'
-            ])
-          ) ||
-          (
-            !isReviewer() &&
             existing().status != 'archived' &&
             existing().status != 'verified' &&
             existing().uploadedBy == request.auth.uid &&
             incoming().status in ['pending', 'under_review'] &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'title', 'summary', 'criterionIds', 'tags', 'aiConfidence', 'aiRationale', 'aiGaps',
-              'status', 'version', 'qualityFlags', 'linkedEvidenceId', 'photoType', 'photoCaption', 'updatedAt'
+              'title', 'summary', 'criterionIds', 'tags', 'aiConfidence', 'aiRationale',
+              'aiGaps', 'sensitivity', 'aiVerifiedByHuman', 'status', 'version', 'updatedAt'
             ])
           )
         );
-      allow delete: if isVerified() && isValidId(evidenceId) && (isAdmin() || (!isReviewer() && existing().uploadedBy == request.auth.uid && existing().status == 'pending'));
+      allow delete: if isStaffOrAdmin() && isValidId(evidenceId) && (isAdmin() || (existing().uploadedBy == request.auth.uid && existing().status == 'pending'));
     }
 
     // 5. Generated Narratives & SAR Documents
     match /generatedDocs/{docId} {
-      allow get: if isSignedIn() && isValidId(docId) && (existing().authorId == request.auth.uid || existing().visibility == 'institution');
-      allow list: if isSignedIn() && (existing().authorId == request.auth.uid || existing().visibility == 'institution');
-      allow create: if isVerified() && isValidId(docId) && isValidGeneratedDoc(incoming()) &&
+      allow get: if isApprovedMember() && isValidId(docId) && (existing().authorId == request.auth.uid || existing().visibility == 'institution');
+      allow list: if isApprovedMember() && (existing().authorId == request.auth.uid || existing().visibility == 'institution');
+      allow create: if isStaffOrAdmin() && isValidId(docId) && isValidGeneratedDoc(incoming()) &&
         incoming().authorId == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        (isAdmin() || (!isReviewer() && incoming().status == 'draft'));
-      allow update: if isVerified() && isValidId(docId) && isValidGeneratedDoc(incoming()) &&
+        (isAdmin() || incoming().status == 'draft');
+      allow update: if isStaffOrAdmin() && isValidId(docId) && isValidGeneratedDoc(incoming()) &&
         incoming().authorId == existing().authorId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
           isAdmin() ||
           (
-            !isReviewer() &&
             existing().status != 'finalized' &&
             existing().authorId == request.auth.uid &&
             incoming().status == 'draft' &&
             incoming().diff(existing()).affectedKeys().hasOnly(['title', 'contentMarkdown', 'citedEvidenceIds', 'updatedAt'])
           )
         );
-      allow delete: if isVerified() && isValidId(docId) && (isAdmin() || (!isReviewer() && existing().authorId == request.auth.uid && existing().status == 'draft'));
+      allow delete: if isStaffOrAdmin() && isValidId(docId) && (isAdmin() || (existing().authorId == request.auth.uid && existing().status == 'draft'));
     }
 
     // 6. Submission Preparation Packages
     match /submissions/{submissionId} {
-      allow get: if isSignedIn() && isValidId(submissionId) && existing().visibility == 'institution';
-      allow list: if isSignedIn() && existing().visibility == 'institution';
+      allow get: if isApprovedMember() && isValidId(submissionId) && existing().visibility == 'institution';
+      allow list: if isApprovedMember() && existing().visibility == 'institution';
       allow create: if isVerified() && isValidId(submissionId) && isValidSubmission(incoming()) &&
         incoming().ownerId == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         isAdmin();
-      allow update: if isVerified() && isValidId(submissionId) && isValidSubmission(incoming()) &&
+      allow update: if isStaffOrAdmin() && isValidId(submissionId) && isValidSubmission(incoming()) &&
         incoming().ownerId == existing().ownerId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
           isAdmin() ||
           (
-            !isReviewer() &&
             existing().status != 'submitted' &&
             existing().status != 'locked' &&
             existing().ownerId == request.auth.uid &&
@@ -553,81 +402,17 @@ service cloud.firestore {
 
     // 7. Real-Time Immutable Activity Audit Logs
     match /auditLogs/{logId} {
-      allow get: if isSignedIn() && isValidId(logId) && (existing().actorId == request.auth.uid || existing().visibility == 'institution');
-      allow list: if isSignedIn() && (existing().actorId == request.auth.uid || existing().visibility == 'institution');
-      allow create: if isVerified() && isValidId(logId) && isValidAuditLog(incoming()) &&
+      allow get: if isApprovedMember() && isValidId(logId) && (existing().actorId == request.auth.uid || existing().visibility == 'institution');
+      allow list: if isApprovedMember() && (existing().actorId == request.auth.uid || existing().visibility == 'institution');
+      allow create: if isApprovedMember() && isValidId(logId) && isValidAuditLog(incoming()) &&
         incoming().actorId == request.auth.uid &&
-        incoming().createdAt == request.time;
+        incoming().createdAt == request.time &&
+        (
+          (isAdmin() && incoming().actorRole == 'admin') ||
+          (userDocExists() && incoming().actorRole == userDoc().role)
+        );
       allow update: if false;
       allow delete: if false;
-    }
-
-    // 8. NAAC Evidence Document Templates (Admin-Managed)
-    match /templates/{templateId} {
-      allow get: if isSignedIn() && isValidId(templateId) && existing().visibility == 'institution';
-      allow list: if isSignedIn() && existing().visibility == 'institution';
-      allow create, update: if isVerified() && isValidId(templateId) && isValidTemplate(incoming()) &&
-        incoming().id == templateId &&
-        incoming().updatedAt == request.time &&
-        isAdmin();
-      allow delete: if isVerified() && isValidId(templateId) && isAdmin();
-    }
-
-    // 9. Reviewer-Labelled ML Training Samples
-    match /trainingSamples/{sampleId} {
-      allow get: if isSignedIn() && isValidId(sampleId) && existing().visibility == 'institution';
-      allow list: if isSignedIn() && existing().visibility == 'institution';
-      allow create: if isVerified() && isValidId(sampleId) && isValidTrainingSample(incoming()) &&
-        incoming().createdBy == request.auth.uid &&
-        incoming().createdAt == request.time &&
-        (isAdmin() || (isReviewer() && incoming().source == 'reviewer'));
-      allow update: if false;
-      allow delete: if isVerified() && isValidId(sampleId) && isAdmin();
-    }
-
-    // 10. Institutional Configuration (Don Bosco Lists, ML Settings, Confidential Mode)
-    match /institutionConfig/{configId} {
-      allow get: if isSignedIn() && isValidId(configId) && existing().visibility == 'institution';
-      allow list: if isSignedIn() && existing().visibility == 'institution';
-      allow create, update: if isVerified() && isValidId(configId) && isValidInstitutionConfig(incoming()) &&
-        incoming().updatedAt == request.time &&
-        isAdmin();
-      allow delete: if false;
-    }
-
-    // 11. Trained Scratch ML Model Records
-    match /mlModels/{modelId} {
-      allow get: if isSignedIn() && isValidId(modelId) && existing().visibility == 'institution';
-      allow list: if isSignedIn() && existing().visibility == 'institution';
-      allow create: if isVerified() && isValidId(modelId) && isValidMlModelRecord(incoming()) &&
-        incoming().trainedBy == request.auth.uid &&
-        incoming().createdAt == request.time &&
-        isAdmin();
-      allow update: if false;
-      allow delete: if isVerified() && isValidId(modelId) && isAdmin();
-    }
-
-    // 12. Cached NAAC Criterion Embeddings
-    match /criterionEmbeddings/{criterionId} {
-      allow get: if isSignedIn() && isValidId(criterionId) && existing().visibility == 'institution';
-      allow list: if isSignedIn() && existing().visibility == 'institution';
-      allow create, update: if isVerified() && isValidId(criterionId) && isValidCriterionEmbedding(incoming()) &&
-        incoming().criterionId == criterionId &&
-        incoming().updatedAt == request.time &&
-        isAdmin();
-      allow delete: if isVerified() && isValidId(criterionId) && isAdmin();
-    }
-
-    // 13. Evidence Chunks for Semantic Search & Grounded RAG
-    match /evidenceChunks/{chunkId} {
-      allow get: if isSignedIn() && isValidId(chunkId) && existing().visibility == 'institution';
-      allow list: if isSignedIn() && existing().visibility == 'institution';
-      allow create: if isVerified() && isValidId(chunkId) && isValidEvidenceChunk(incoming()) &&
-        incoming().uploadedBy == request.auth.uid &&
-        incoming().createdAt == request.time &&
-        (isAdmin() || !isReviewer());
-      allow update: if false;
-      allow delete: if isVerified() && isValidId(chunkId) && (isAdmin() || existing().uploadedBy == request.auth.uid);
     }
   }
 }

@@ -9,9 +9,7 @@ import {
   Tooltip,
   ResponsiveContainer,
   CartesianGrid,
-  Cell,
 } from 'recharts';
-import { CHART, CHART_TOOLTIP_STYLE } from '@/lib/chart-theme';
 import { ArrowRight, Check, X, ShieldAlert } from 'lucide-react';
 import { useWorkspace } from '../WorkspaceContext';
 import {
@@ -77,7 +75,7 @@ export function AdminDashboardView() {
 
   if (!can('view_admin_dashboard')) {
     return (
-      <div className="card p-8 max-w-2xl">
+      <div className="bg-white border border-slate-200 rounded-lg p-8 max-w-2xl">
         <div className="flex items-start gap-3">
           <ShieldAlert className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
           <div>
@@ -90,7 +88,7 @@ export function AdminDashboardView() {
             <button
               type="button"
               onClick={() => setActiveSection('staff-dashboard')}
-              className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium btn-primary rounded-md"
+              className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors"
             >
               <span>Open Staff Dashboard</span>
               <ArrowRight className="w-4 h-4" />
@@ -104,16 +102,26 @@ export function AdminDashboardView() {
   return (
     <div className="space-y-8">
       <SectionHeader
-        title="Dashboard"
-        description={`How ready the college is for ${submission.accreditingBody} (${ACCREDITATION_CYCLE}). Target filing date: ${formatShortDate(submission.targetDate)}.`}
+        title="Institutional Accreditation Command"
+        description={`${ACCREDITATION_CYCLE} · ${submission.accreditingBody} · Target filing ${formatShortDate(submission.targetDate)}`}
+        action={
+          <button
+            type="button"
+            onClick={() => setActiveSection('submission')}
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-900 bg-white border border-slate-300 rounded-md hover:bg-slate-100 transition-colors whitespace-nowrap"
+          >
+            <span>Open Submission Prep</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        }
       />
 
       {/* Full-Width 4-Column Structural KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-slate-200 rounded-lg overflow-hidden divide-y sm:divide-y-0 sm:divide-x divide-slate-200 bg-white">
         <MetricTile
-          label="Evidence complete"
+          label="Evidence Completeness"
           value={`${readiness.overallCompletenessPct}%`}
-          detail={`${readiness.totalVerified} of ${readiness.totalRequired} required records are verified`}
+          detail={`${readiness.totalVerified} of ${readiness.totalRequired} required evidence slots verified`}
           accent={
             readiness.overallCompletenessPct >= 80
               ? 'emerald'
@@ -123,24 +131,24 @@ export function AdminDashboardView() {
           }
         />
         <MetricTile
-          label="Overall readiness"
+          label="Dossier Readiness Score"
           value={`${readiness.readinessScore}%`}
-          detail={`Evidence, written sections and final checks together`}
+          detail={`Weighted across evidence, narratives, and sign-offs`}
         />
         <MetricTile
-          label="Waiting for review"
+          label="Pending Review Queue"
           value={readiness.pendingReviewCount}
           detail={
             readiness.rejectedCount > 0
-              ? `${readiness.rejectedCount} file(s) returned to staff for changes`
-              : 'No files are waiting for changes'
+              ? `${readiness.rejectedCount} artifact(s) returned for revision`
+              : 'All returned revisions resolved'
           }
           accent={readiness.pendingReviewCount > 0 ? 'amber' : 'emerald'}
         />
         <MetricTile
-          label="Criteria behind"
+          label="Deficient Criteria"
           value={readiness.deficientCriteriaCount}
-          detail={`Out of ${criteria.filter((c) => c.status === 'active').length} active indicators in ${standardStats.length} NAAC criteria`}
+          detail={`${criteria.filter((c) => c.status === 'active').length} active criteria across ${standardStats.length} standards`}
           accent={readiness.deficientCriteriaCount > 0 ? 'red' : 'emerald'}
         />
       </div>
@@ -148,62 +156,53 @@ export function AdminDashboardView() {
       {/* Main 2-Column Executive Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* Left: Standard Completeness Chart */}
-        <section className="lg:col-span-7 card p-6 flex flex-col">
+        <section className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-6 flex flex-col">
           <div className="flex items-center justify-between gap-4 mb-5">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Progress by NAAC criterion
+                Completeness by Accreditation Standard
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Share of required records that are verified
+                Verified evidence coverage percentage per institutional standard
               </p>
             </div>
             <button
               type="button"
               onClick={() => setActiveSection('completeness')}
-              className="text-xs font-medium text-brand-700 hover:text-brand-900 whitespace-nowrap"
+              className="text-xs font-medium text-blue-700 hover:text-blue-900 whitespace-nowrap"
             >
-              See all gaps
+              Full Gap Matrix
             </button>
           </div>
 
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData} margin={{ top: 8, right: 12, left: -16, bottom: 4 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                 <XAxis
                   dataKey="name"
-                  tick={{ fontSize: 12, fill: CHART.tick, fontFamily: 'var(--font-mono)' }}
-                  axisLine={{ stroke: CHART.axis }}
+                  tick={{ fontSize: 12, fill: '#475569', fontFamily: 'var(--font-mono)' }}
+                  axisLine={{ stroke: '#CBD5E1' }}
                   tickLine={false}
                 />
                 <YAxis
                   domain={[0, 100]}
                   unit="%"
-                  tick={{ fontSize: 12, fill: CHART.tick, fontFamily: 'var(--font-mono)' }}
+                  tick={{ fontSize: 12, fill: '#475569', fontFamily: 'var(--font-mono)' }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip
-                  cursor={{ fill: CHART.cursor }}
-                  contentStyle={CHART_TOOLTIP_STYLE}
+                  cursor={{ fill: '#F1F5F9' }}
+                  contentStyle={{
+                    backgroundColor: '#FFFFFF',
+                    borderColor: '#CBD5E1',
+                    borderRadius: '6px',
+                    fontSize: '12px',
+                  }}
                   formatter={(value: unknown) => [`${value}%`, 'Verified Coverage']}
                 />
-                <Bar dataKey="completeness" radius={[6, 6, 0, 0]} maxBarSize={44}>
-                  {/* Darker bar = more verified evidence for that criterion. */}
-                  {chartData.map((row) => (
-                    <Cell
-                      key={row.name}
-                      fill={
-                        row.completeness >= 75
-                          ? CHART.brand
-                          : row.completeness >= 50
-                          ? CHART.brandMid
-                          : CHART.brandSoft
-                      }
-                    />
-                  ))}
-                </Bar>
+                <Bar dataKey="completeness" fill="#0F172A" radius={[4, 4, 0, 0]} maxBarSize={44} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -213,7 +212,7 @@ export function AdminDashboardView() {
               <div key={std.standardId} className="flex items-center justify-between gap-2">
                 <span className="text-slate-700 truncate">
                   <span className="font-mono font-medium text-slate-900">{std.standardId}</span> ·{' '}
-                  {std.standardTitle.replace(/^(Criterion|Standard)\s+\d+:\s*/i, '')}
+                  {std.standardTitle.replace(/^Standard \d+:\s*/, '')}
                 </span>
                 <span className="font-mono tabular-nums text-slate-600 shrink-0">
                   {std.verifiedArtifacts}/{std.requiredArtifacts}
@@ -224,30 +223,30 @@ export function AdminDashboardView() {
         </section>
 
         {/* Right: Administrative Verification Queue */}
-        <section className="lg:col-span-5 card p-6 flex flex-col">
+        <section className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-6 flex flex-col">
           <div className="flex items-center justify-between gap-4 mb-4">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Waiting for review
+                Verification Review Queue
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Uploaded files that need to be verified
+                Artifacts awaiting administrative sign-off
               </p>
             </div>
             <button
               type="button"
-              onClick={() => setActiveSection(can('review_queue') ? 'review-queue' : 'repository')}
-              className="text-xs font-medium text-brand-700 hover:text-brand-900 whitespace-nowrap"
+              onClick={() => setActiveSection('repository')}
+              className="text-xs font-medium text-blue-700 hover:text-blue-900 whitespace-nowrap"
             >
-              Start reviewing
+              View Repository
             </button>
           </div>
 
           {pendingQueue.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center py-8 text-center">
-              <p className="text-sm font-medium text-slate-900">Nothing to review</p>
+              <p className="text-sm font-medium text-slate-900">Review queue is clear</p>
               <p className="mt-1 text-xs text-slate-500 max-w-xs">
-                Every uploaded file has been verified or returned to staff.
+                All submitted evidence artifacts have been verified or returned for revision.
               </p>
             </div>
           ) : (
@@ -309,19 +308,19 @@ export function AdminDashboardView() {
           <div className="mt-5 pt-4 border-t border-slate-200">
             <div className="flex items-center justify-between gap-2 mb-2.5">
               <h3 className="text-xs font-semibold text-slate-900">
-                Returned to staff ({rejectedQueue.length})
+                Returned for Revision ({rejectedQueue.length})
               </h3>
               <button
                 type="button"
                 onClick={() => setActiveSection('repository')}
                 className="text-xs text-slate-500 hover:text-slate-900 whitespace-nowrap"
               >
-                See all
+                Inspect All
               </button>
             </div>
             {rejectedQueue.length === 0 ? (
               <p className="text-xs text-slate-500">
-                No files are waiting for changes.
+                No artifacts currently awaiting departmental rework.
               </p>
             ) : (
               <ul className="space-y-2.5">
@@ -340,22 +339,22 @@ export function AdminDashboardView() {
       </div>
 
       {/* Recent Real-Time Activity Audit Stream */}
-      <section className="card">
+      <section className="bg-white border border-slate-200 rounded-lg">
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Recent activity
+              Recent Activity Audit Log
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              The latest uploads, verifications and changes
+              Immutable record of institutional uploads, verifications, and governance updates
             </p>
           </div>
           <button
             type="button"
             onClick={() => setActiveSection('audit-rbac')}
-            className="text-xs font-medium text-brand-700 hover:text-brand-900 whitespace-nowrap"
+            className="text-xs font-medium text-blue-700 hover:text-blue-900 whitespace-nowrap"
           >
-            Full audit log
+            Inspect Full Audit Log
           </button>
         </div>
 
@@ -370,7 +369,7 @@ export function AdminDashboardView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 text-sm">
-              {auditLogs.slice(0, 5).map((log) => (
+              {auditLogs.slice(0, 6).map((log) => (
                 <tr key={log.id} className="hover:bg-slate-50/80 transition-colors">
                   <td className="py-3 px-6 font-mono text-xs text-slate-500 whitespace-nowrap tabular-nums">
                     {formatDateTime(log.createdAt)}

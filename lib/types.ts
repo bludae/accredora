@@ -1,5 +1,9 @@
 export type UserRole = 'admin' | 'staff' | 'reviewer';
 
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
+
+export type EvidenceSensitivity = 'standard' | 'confidential';
+
 export type EvidenceStatus =
   | 'pending'
   | 'under_review'
@@ -15,52 +19,6 @@ export type DocumentType =
   | 'gap_remediation'
   | 'executive_summary';
 
-export type EvidenceDocumentClass =
-  | 'event_report'
-  | 'workshop_report'
-  | 'certificate'
-  | 'circular_notice'
-  | 'mou'
-  | 'meeting_minutes'
-  | 'activity_report'
-  | 'achievement_report'
-  | 'feedback_form'
-  | 'other';
-
-export const EVIDENCE_DOCUMENT_CLASSES: EvidenceDocumentClass[] = [
-  'event_report',
-  'workshop_report',
-  'certificate',
-  'circular_notice',
-  'mou',
-  'meeting_minutes',
-  'activity_report',
-  'achievement_report',
-  'feedback_form',
-  'other',
-];
-
-export const EVIDENCE_CLASS_LABELS: Record<EvidenceDocumentClass, string> = {
-  event_report: 'Event Report',
-  workshop_report: 'Workshop / Seminar Report',
-  certificate: 'Certificate',
-  circular_notice: 'Circular / Notice',
-  mou: 'MoU / Collaboration',
-  meeting_minutes: 'Meeting Minutes',
-  activity_report: 'Activity Report',
-  achievement_report: 'Achievement Report',
-  feedback_form: 'Feedback Form',
-  other: 'Other Document',
-};
-
-export type ExtractionMethod = 'text-layer' | 'ocr' | 'none';
-
-export type ClassifierModelId =
-  | 'naive_bayes'
-  | 'logistic_regression'
-  | 'linear_svm'
-  | 'knn';
-
 export type GeneratedDocStatus = 'draft' | 'approved' | 'finalized';
 
 export type SubmissionStatus = 'draft' | 'in_review' | 'locked' | 'submitted';
@@ -71,8 +29,6 @@ export type AuditResourceType =
   | 'document'
   | 'submission'
   | 'user'
-  | 'model'
-  | 'template'
   | 'system';
 
 export type NavSection =
@@ -84,11 +40,7 @@ export type NavSection =
   | 'completeness'
   | 'generator'
   | 'submission'
-  | 'audit-rbac'
-  | 'model-lab'
-  | 'search-assistant'
-  | 'insights'
-  | 'review-queue';
+  | 'audit-rbac';
 
 export type PermissionAction =
   | 'view_admin_dashboard'
@@ -101,11 +53,7 @@ export type PermissionAction =
   | 'generate_documents'
   | 'finalize_documents'
   | 'lock_submission'
-  | 'view_audit_logs'
-  | 'manage_ml_models'
-  | 'view_insights'
-  | 'manage_templates'
-  | 'review_queue';
+  | 'view_audit_logs';
 
 export interface UserProfile {
   id: string;
@@ -114,6 +62,7 @@ export interface UserProfile {
   department: string;
   title: string;
   role: UserRole;
+  approvalStatus?: ApprovalStatus;
   visibility: 'institution';
   createdAt: string;
   updatedAt: string;
@@ -136,47 +85,6 @@ export interface AccreditationCriterion {
   createdBy: string;
   createdAt: string;
   updatedAt: string;
-  keywordHints?: string[];
-  isPlaceholder?: boolean;
-  placeholderNote?: string;
-}
-
-export interface ExtractedEntities {
-  dates: string[];
-  normalizedDates: string[];
-  venues: string[];
-  departments: string[];
-  people: string[];
-  organisations: string[];
-  events: string[];
-  source: 'rule-based' | 'rule-based+gemini';
-}
-
-export interface CriterionMatchSuggestion {
-  criterionId: string;
-  code: string;
-  title: string;
-  score: number;
-  method: 'gemini-embedding' | 'tfidf-cosine';
-  why: string;
-}
-
-export interface DuplicateMatch {
-  evidenceId: string;
-  title: string;
-  fileName: string;
-  matchType: 'exact-sha256' | 'near-minhash' | 'near-tfidf' | 'near-image-dhash';
-  similarity: number;
-}
-
-export interface QualityFlags {
-  isDuplicate: boolean;
-  duplicateResolution?: 'unresolved' | 'not_duplicate' | 'keep_both' | 'confirmed_duplicate';
-  duplicateMatches: DuplicateMatch[];
-  anomalyScore: number;
-  isAnomaly: boolean;
-  anomalyReasons: string[];
-  anomalyAcknowledged?: boolean;
 }
 
 export interface EvidenceArtifact {
@@ -192,6 +100,8 @@ export interface EvidenceArtifact {
   aiConfidence: number;
   aiRationale: string;
   aiGaps: string[];
+  sensitivity?: EvidenceSensitivity;
+  aiVerifiedByHuman?: boolean;
   status: EvidenceStatus;
   reviewNote: string;
   reviewedBy: string;
@@ -201,30 +111,6 @@ export interface EvidenceArtifact {
   visibility: 'institution';
   createdAt: string;
   updatedAt: string;
-  // Phase 1–10 extended fields
-  isDemo?: boolean;
-  isConfidential?: boolean;
-  storagePath?: string;
-  downloadUrl?: string;
-  sha256?: string;
-  extractedText?: string;
-  extractionMethod?: ExtractionMethod;
-  ocrConfidence?: number;
-  exifDate?: string;
-  dHash?: string;
-  documentClass?: EvidenceDocumentClass;
-  modelUsed?: string;
-  llmFallback?: boolean;
-  topContributingWords?: Array<{ word: string; weight: number }>;
-  entities?: ExtractedEntities;
-  keywords?: { rake: string[]; textRank: string[] };
-  criterionSuggestions?: CriterionMatchSuggestion[];
-  secondOpinionAgreement?: 'agree' | 'disagree' | 'unavailable';
-  secondOpinionCriterionIds?: string[];
-  qualityFlags?: QualityFlags;
-  photoType?: string;
-  photoCaption?: string;
-  linkedEvidenceId?: string;
 }
 
 export interface AiClassificationResult {
@@ -235,18 +121,6 @@ export interface AiClassificationResult {
   tags: string[];
   gaps: string[];
   recommendedDepartment: string;
-  // Extended Phase 3–4 outputs
-  documentClass?: EvidenceDocumentClass;
-  documentClassConfidence?: number;
-  modelUsed?: string;
-  llmFallback?: boolean;
-  topContributingWords?: Array<{ word: string; weight: number }>;
-  entities?: ExtractedEntities;
-  keywords?: { rake: string[]; textRank: string[] };
-  criterionSuggestions?: CriterionMatchSuggestion[];
-  secondOpinionAgreement?: 'agree' | 'disagree' | 'unavailable';
-  secondOpinionCriterionIds?: string[];
-  secondOpinionRationale?: string;
 }
 
 export interface GeneratedNarrative {
@@ -262,7 +136,6 @@ export interface GeneratedNarrative {
   visibility: 'institution';
   createdAt: string;
   updatedAt: string;
-  isDemo?: boolean;
 }
 
 export interface SubmissionPackage {
@@ -278,7 +151,6 @@ export interface SubmissionPackage {
   visibility: 'institution';
   createdAt: string;
   updatedAt: string;
-  filenamePattern?: string;
 }
 
 export interface AuditLogEntry {
@@ -292,91 +164,6 @@ export interface AuditLogEntry {
   summary: string;
   visibility: 'institution';
   createdAt: string;
-}
-
-export interface TemplateField {
-  id: string;
-  name: string;
-  label: string;
-  type: 'text' | 'textarea' | 'date' | 'number' | 'select' | 'photo-list';
-  required: boolean;
-  placeholder?: string;
-  options?: string[];
-}
-
-export interface EvidenceTemplate {
-  id: string;
-  name: string;
-  description: string;
-  defaultDocumentClass: EvidenceDocumentClass;
-  defaultCriterionCode?: string;
-  headerTitle: string;
-  headerSubtitle: string;
-  footerText: string;
-  fields: TemplateField[];
-  visibility: 'institution';
-  updatedAt: string;
-}
-
-export interface TrainingSample {
-  id: string;
-  label: EvidenceDocumentClass;
-  text: string;
-  source: 'synthetic' | 'reviewer';
-  split?: 'train' | 'test';
-  createdAt?: string;
-  createdBy?: string;
-}
-
-export interface PerClassMetric {
-  label: EvidenceDocumentClass;
-  precision: number;
-  recall: number;
-  f1: number;
-  support: number;
-}
-
-export interface ModelEvaluationSummary {
-  modelId: ClassifierModelId;
-  modelName: string;
-  accuracy: number;
-  macroPrecision: number;
-  macroRecall: number;
-  macroF1: number;
-  cvAccuracyMean: number;
-  cvAccuracyStd: number;
-  perClass: PerClassMetric[];
-  confusionMatrix: number[][];
-  classes: EvidenceDocumentClass[];
-  trainTimeMs: number;
-}
-
-export interface InstitutionConfig {
-  institutionName: string;
-  location: string;
-  accreditingBody: string;
-  departments: string[];
-  venues: string[];
-  organisations: string[];
-  activeModelId: ClassifierModelId;
-  confidenceThreshold: number;
-  confidentialLocalOnly: boolean;
-  filenamePattern: string;
-  lastTrainedAt?: string;
-  previousMetrics?: {
-    modelId: ClassifierModelId;
-    accuracy: number;
-    macroF1: number;
-    sampleCount: number;
-    trainedAt: string;
-  };
-  latestMetrics?: {
-    modelId: ClassifierModelId;
-    accuracy: number;
-    macroF1: number;
-    sampleCount: number;
-    trainedAt: string;
-  };
 }
 
 export interface CriterionCompleteness {

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard,
+  ClipboardList,
   FolderOpen,
   UploadCloud,
   ListChecks,
@@ -17,33 +18,85 @@ import {
   CheckCircle2,
   AlertTriangle,
   Info,
-  FlaskConical,
-  Search,
-  LineChart as LineChartIcon,
-  ClipboardCheck,
-  ChevronRight,
 } from 'lucide-react';
 import { useWorkspace } from './WorkspaceContext';
 import { getInitials } from './ui/Primitives';
 import { INSTITUTION_NAME } from '@/lib/seed-data';
 import type { NavSection } from '@/lib/types';
-import { NAV_ENTRIES, homeSection, isSectionVisible, visibleNavEntries, type NavEntry } from '@/lib/navigation';
 
-const NAV_ICONS: Record<NavSection, React.ComponentType<{ className?: string }>> = {
-  'admin-dashboard': LayoutDashboard,
-  'staff-dashboard': LayoutDashboard,
-  upload: UploadCloud,
-  repository: FolderOpen,
-  'review-queue': ClipboardCheck,
-  completeness: BarChart3,
-  generator: FileText,
-  'search-assistant': Search,
-  submission: PackageCheck,
-  criteria: ListChecks,
-  insights: LineChartIcon,
-  'model-lab': FlaskConical,
-  'audit-rbac': ShieldCheck,
-};
+interface NavItem {
+  id: NavSection;
+  label: string;
+  breadcrumb: string;
+  icon: React.ComponentType<{ className?: string }>;
+  group: 'Overview' | 'Evidence & Standards' | 'Reporting & Governance';
+}
+
+const NAV_ITEMS: NavItem[] = [
+  {
+    id: 'admin-dashboard',
+    label: 'Admin Dashboard',
+    breadcrumb: 'Admin Dashboard',
+    icon: LayoutDashboard,
+    group: 'Overview',
+  },
+  {
+    id: 'staff-dashboard',
+    label: 'Staff Dashboard',
+    breadcrumb: 'Staff Dashboard',
+    icon: ClipboardList,
+    group: 'Overview',
+  },
+  {
+    id: 'repository',
+    label: 'Document Repository',
+    breadcrumb: 'Document Repository',
+    icon: FolderOpen,
+    group: 'Evidence & Standards',
+  },
+  {
+    id: 'upload',
+    label: 'Upload & AI Classify',
+    breadcrumb: 'Upload & AI Classification',
+    icon: UploadCloud,
+    group: 'Evidence & Standards',
+  },
+  {
+    id: 'criteria',
+    label: 'Criteria Management',
+    breadcrumb: 'Criteria Management',
+    icon: ListChecks,
+    group: 'Evidence & Standards',
+  },
+  {
+    id: 'completeness',
+    label: 'Evidence Completeness',
+    breadcrumb: 'Evidence Completeness',
+    icon: BarChart3,
+    group: 'Evidence & Standards',
+  },
+  {
+    id: 'generator',
+    label: 'Document Generator',
+    breadcrumb: 'Document Generator',
+    icon: FileText,
+    group: 'Reporting & Governance',
+  },
+  {
+    id: 'submission',
+    label: 'Submission Prep',
+    breadcrumb: 'Submission Preparation',
+    icon: PackageCheck,
+    group: 'Reporting & Governance',
+  },
+  {
+    id: 'audit-rbac',
+    label: 'Audit Logs & RBAC',
+    breadcrumb: 'Audit Logs & Access Control',
+    icon: ShieldCheck,
+    group: 'Reporting & Governance',
+  },
+];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const {
@@ -56,6 +109,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     switchDemoPersona,
     firebaseUser,
     cloudConnected,
+    approvalStatus,
     signInGoogle,
     signOutGoogle,
     notification,
@@ -64,78 +118,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const navEntries = visibleNavEntries(activeRole);
-  const mainEntries = navEntries.filter((e) => e.group === 'main');
-  const advancedEntries = navEntries.filter((e) => e.group === 'advanced');
-  const currentNav =
-    NAV_ENTRIES.find((item) => item.id === activeSection) || NAV_ENTRIES[0];
-  const inAdvanced = advancedEntries.some((e) => e.id === activeSection);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
-  // The Advanced group always stays open while one of its pages is shown.
-  const showAdvanced = advancedOpen || inAdvanced;
-
-  // A role never stays on a page it cannot use (after a role switch, a Google sign-in or a ?view= link).
   useEffect(() => {
-    if (!isSectionVisible(activeRole, activeSection)) {
-      setActiveSection(homeSection(activeRole));
-    }
-  }, [activeRole, activeSection, setActiveSection]);
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
+  const currentNav = NAV_ITEMS.find((item) => item.id === activeSection) || NAV_ITEMS[0];
 
   const handleSelectSection = (id: NavSection) => {
     setActiveSection(id);
     setMobileMenuOpen(false);
   };
 
-  const renderNavItem = (item: NavEntry) => {
-    const Icon = NAV_ICONS[item.id];
-    const isActive = activeSection === item.id;
-    return (
-      <li key={item.id}>
-        <button
-          type="button"
-          onClick={() => handleSelectSection(item.id)}
-          aria-current={isActive ? 'page' : undefined}
-          title={item.hint}
-          className={`group/nav relative w-full flex items-center gap-2.5 px-2.5 py-2 text-sm rounded-lg transition-colors duration-150 whitespace-nowrap ${
-            isActive
-              ? 'bg-brand-50 text-brand-800 font-semibold before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-full before:bg-brand-600'
-              : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
-          }`}
-        >
-          <Icon
-            className={`w-4 h-4 shrink-0 ${
-              isActive ? 'text-brand-600' : 'text-slate-400 group-hover/nav:text-slate-600'
-            }`}
-          />
-          <span className="truncate">{item.label}</span>
-        </button>
-      </li>
-    );
-  };
+  const navGroups: Array<NavItem['group']> = [
+    'Overview',
+    'Evidence & Standards',
+    'Reporting & Governance',
+  ];
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-white border-r border-slate-200/80">
+    <div className="flex flex-col h-full bg-white border-r border-slate-200">
       {/* Brand Wordmark */}
-      <div className="h-16 px-5 flex items-center justify-between border-b border-slate-200/80 shrink-0">
+      <div className="h-14 px-5 flex items-center justify-between border-b border-slate-200 shrink-0">
         <button
           type="button"
-          onClick={() => handleSelectSection(homeSection(activeRole))}
-          className="group flex items-center gap-2.5 whitespace-nowrap rounded-md"
-          aria-label="ACCREDORA home"
+          onClick={() => handleSelectSection(activeRole === 'staff' ? 'staff-dashboard' : 'admin-dashboard')}
+          className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded"
         >
-          <span
-            aria-hidden="true"
-            className="w-7 h-7 rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 text-white grid place-items-center shadow-[var(--shadow-brand)] transition-transform duration-200 group-hover:-rotate-6"
-          >
-            <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4.5 19.5 12 4.5l7.5 15" />
-              <path d="M8.2 13.2h7.6" />
-            </svg>
-          </span>
-          <span className="flex flex-col items-start leading-none">
-            <span className="font-display text-[15px] font-bold tracking-[0.08em] text-slate-900">ACCREDORA</span>
-            <span className="mt-1 text-[10px] font-medium tracking-wide text-slate-500">NAAC evidence workspace</span>
-          </span>
+          ACCREDORA
         </button>
         <button
           type="button"
@@ -148,36 +162,62 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Navigation Links */}
-      <nav aria-label="Workspace navigation" className="flex-1 overflow-y-auto px-3 py-4 space-y-4">
-        <ul className="space-y-0.5">{mainEntries.map(renderNavItem)}</ul>
-
-        {advancedEntries.length > 0 ? (
-          <div className="pt-3 border-t border-slate-200/80">
-            <button
-              type="button"
-              onClick={() => setAdvancedOpen(!showAdvanced)}
-              aria-expanded={showAdvanced}
-              aria-controls="nav-advanced"
-              className="w-full flex items-center justify-between px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400 hover:text-slate-700 rounded-md"
-            >
-              <span>Advanced</span>
-              <ChevronRight
-                className={`w-3.5 h-3.5 transition-transform duration-150 ${showAdvanced ? 'rotate-90' : ''}`}
-              />
-            </button>
-            {showAdvanced ? (
-              <ul id="nav-advanced" className="mt-1 space-y-0.5">
-                {advancedEntries.map(renderNavItem)}
+      <nav aria-label="Workspace navigation" className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
+        {navGroups.map((groupName) => {
+          const groupItems = NAV_ITEMS.filter((i) => i.group === groupName);
+          return (
+            <div key={groupName}>
+              <div className="px-2.5 mb-2 text-xs font-medium text-slate-500">
+                {groupName}
+              </div>
+              <ul className="space-y-0.5">
+                {groupItems.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = activeSection === item.id;
+                  const isRestricted = item.id === 'admin-dashboard' && !can('view_admin_dashboard');
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectSection(item.id)}
+                        aria-current={isActive ? 'page' : undefined}
+                        className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 text-sm rounded-md transition-colors whitespace-nowrap ${
+                          isActive
+                            ? 'bg-slate-900 text-white font-medium'
+                            : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Icon
+                            className={`w-4 h-4 shrink-0 ${
+                              isActive ? 'text-white' : 'text-slate-500'
+                            }`}
+                          />
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        {isRestricted ? (
+                          <span
+                            className={`text-[11px] font-mono ${
+                              isActive ? 'text-slate-300' : 'text-slate-400'
+                            }`}
+                          >
+                            Locked
+                          </span>
+                        ) : null}
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
-            ) : null}
-          </div>
-        ) : null}
+            </div>
+          );
+        })}
       </nav>
 
       {/* Account, Role Context & Cloud Sync Panel */}
-      <div className="p-4 border-t border-slate-200/80 bg-slate-50/60 space-y-3 shrink-0">
+      <div className="p-4 border-t border-slate-200 bg-slate-50/70 space-y-3 shrink-0">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-full bg-brand-100 text-brand-800 ring-2 ring-white text-xs font-semibold flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-md bg-slate-900 text-white text-xs font-semibold flex items-center justify-center shrink-0">
             {getInitials(currentUser.displayName)}
           </div>
           <div className="min-w-0 flex-1">
@@ -196,13 +236,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               htmlFor="role-persona-select"
               className="block text-[11px] font-medium text-slate-500 mb-1"
             >
-              View as (demo)
+              Active Role View
             </label>
             <select
               id="role-persona-select"
               value={currentUser.id}
               onChange={(e) => switchDemoPersona(e.target.value)}
-              className="w-full text-xs bg-white border border-slate-300 rounded-md px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-600"
+              className="w-full text-xs bg-white border border-slate-300 rounded-md px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600"
             >
               {users.map((u) => (
                 <option key={u.id} value={u.id}>
@@ -218,7 +258,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={signOutGoogle}
-              className="w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors transition-colors whitespace-nowrap"
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100 transition-colors whitespace-nowrap"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Sign Out Cloud Sync</span>
@@ -227,7 +267,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={signInGoogle}
-              className="w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors transition-colors whitespace-nowrap"
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100 transition-colors whitespace-nowrap"
             >
               <LogIn className="w-3.5 h-3.5" />
               <span>Sign In with Google</span>
@@ -239,7 +279,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen flex text-slate-900">
+    <div className="min-h-screen flex bg-slate-50 text-slate-900">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:bg-slate-900 focus:text-white focus:rounded-md"
+      >
+        Skip to workspace content
+      </a>
       {/* Desktop Persistent Sidebar */}
       <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
         {sidebarContent}
@@ -247,20 +293,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Mobile Slide-Over Drawer */}
       {mobileMenuOpen ? (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Workspace navigation menu"
+          className="fixed inset-0 z-50 lg:hidden flex"
+        >
           <div
-            className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-slate-900/40"
             onClick={() => setMobileMenuOpen(false)}
             aria-hidden="true"
           />
-          <div className="relative w-72 max-w-[85vw] h-full z-10 bg-white shadow-2xl">{sidebarContent}</div>
+          <div className="relative w-72 max-w-[85vw] h-full z-10">{sidebarContent}</div>
         </div>
       ) : null}
 
       {/* Main Content Shell */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Clean SaaS Top Bar Contract: Breadcrumb Left — Single Primary CTA Right */}
-        <header className="sticky top-0 z-30 h-16 bg-white/80 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-14 bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -278,32 +329,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 /
               </span>
               <span className="font-semibold text-slate-900 truncate">
-                {currentNav.label}
+                {currentNav.breadcrumb}
               </span>
             </div>
           </div>
 
           <div className="flex items-center gap-4 shrink-0">
-            {can('upload_evidence') && activeSection !== 'upload' ? (
+            {can('upload_evidence') ? (
               <button
                 type="button"
                 onClick={() => handleSelectSection('upload')}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium btn-primary rounded-md whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
               >
                 <UploadCloud className="w-4 h-4 shrink-0" />
                 <span className="hidden sm:inline">Upload Evidence</span>
                 <span className="sm:hidden">Upload</span>
               </button>
-            ) : !can('upload_evidence') && can('review_queue') && activeSection !== 'review-queue' ? (
+            ) : (
               <button
                 type="button"
-                onClick={() => handleSelectSection('review-queue')}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium btn-primary rounded-md whitespace-nowrap shrink-0"
+                onClick={() => handleSelectSection('submission')}
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
               >
-                <ClipboardCheck className="w-4 h-4 shrink-0" />
-                <span>Review &amp; Verify</span>
+                <PackageCheck className="w-4 h-4 shrink-0" />
+                <span>Inspect Dossier</span>
               </button>
-            ) : null}
+            )}
           </div>
         </header>
 
@@ -317,7 +368,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 ? 'bg-red-50 border-red-200 text-red-900'
                 : notification.tone === 'success'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                : 'bg-brand-50 border-brand-200 text-slate-900'
+                : 'bg-blue-50 border-blue-200 text-slate-900'
             }`}
           >
             <div className="flex items-center gap-2 min-w-0">
@@ -326,7 +377,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               ) : notification.tone === 'success' ? (
                 <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
               ) : (
-                <Info className="w-4 h-4 text-brand-700 shrink-0" />
+                <Info className="w-4 h-4 text-blue-700 shrink-0" />
               )}
               <span className="truncate">{notification.message}</span>
             </div>
@@ -342,8 +393,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ) : null}
 
         {/* Viewport Container */}
-        <main className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-          {children}
+        <main id="main-content" className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+          {firebaseUser && approvalStatus !== 'approved' ? (
+            <div className="bg-white border border-amber-200 rounded-lg p-8 max-w-xl mx-auto mt-8 space-y-3">
+              <div className="flex items-center gap-2.5 text-amber-800">
+                <AlertTriangle className="w-5 h-5 shrink-0" />
+                <h1 className="text-base font-semibold">Institutional Approval Pending</h1>
+              </div>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Your Google account is authenticated, but an Institutional Administrator must approve your staff or reviewer membership before institutional evidence and criteria can be accessed.
+              </p>
+              <button
+                type="button"
+                onClick={signOutGoogle}
+                className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100"
+              >
+                Sign Out
+              </button>
+            </div>
+          ) : (
+            children
+          )}
         </main>
       </div>
     </div>

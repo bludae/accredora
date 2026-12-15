@@ -11,7 +11,7 @@ import {
   CartesianGrid,
   Legend,
 } from 'recharts';
-import { CHART, CHART_TOOLTIP_STYLE } from '@/lib/chart-theme';
+import { UploadCloud } from 'lucide-react';
 import { useWorkspace } from '../WorkspaceContext';
 import {
   computeCriterionCompleteness,
@@ -28,7 +28,7 @@ import {
 type ComplianceFilter = 'all' | 'deficient' | 'in_progress' | 'compliant';
 
 export function CompletenessView() {
-  const { criteria, evidence } = useWorkspace();
+  const { criteria, evidence, can, setActiveSection } = useWorkspace();
   const [filter, setFilter] = useState<ComplianceFilter>('all');
 
   const activeCriteria = useMemo(
@@ -78,34 +78,46 @@ export function CompletenessView() {
   return (
     <div className="space-y-8">
       <SectionHeader
-        title="Progress & Gaps"
-        description="How many verified records each NAAC criterion has, against how many it needs. Rows in red still need evidence."
+        title="Evidence Completeness & Gap Analysis"
+        description="Track verified evidence coverage against institutional quotas across every accreditation standard and surface missing deliverables."
+        action={
+          can('upload_evidence') ? (
+            <button
+              type="button"
+              onClick={() => setActiveSection('upload')}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-900 bg-white border border-slate-300 rounded-md hover:bg-slate-100 transition-colors whitespace-nowrap"
+            >
+              <UploadCloud className="w-4 h-4" />
+              <span>Close Evidence Gap</span>
+            </button>
+          ) : null
+        }
       />
 
       {/* 4-Column Summary Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-slate-200 rounded-lg overflow-hidden divide-y sm:divide-y-0 sm:divide-x divide-slate-200 bg-white">
         <MetricTile
-          label="Overall progress"
+          label="Overall Coverage"
           value={`${totals.pct}%`}
-          detail={`${totals.verified} of ${totals.required} required records are verified`}
+          detail={`${totals.verified} of ${totals.required} required artifacts verified`}
           accent={totals.pct >= 80 ? 'emerald' : 'amber'}
         />
         <MetricTile
-          label="Indicators complete"
+          label="Fully Compliant Criteria"
           value={`${totals.compliant}/${criterionRows.length}`}
-          detail="Indicators with every required record verified"
+          detail="Criteria meeting 100% of verified quota"
           accent="emerald"
         />
         <MetricTile
-          label="Records still needed"
+          label="Missing Verified Artifacts"
           value={totals.missing}
-          detail="Verified files still needed across all indicators"
+          detail="Remaining evidence slots before submission lock"
           accent={totals.missing > 0 ? 'amber' : 'emerald'}
         />
         <MetricTile
-          label="Indicators with no evidence"
+          label="Zero-Evidence Deficiencies"
           value={criterionRows.filter((r) => r.complianceState === 'deficient').length}
-          detail="Nothing uploaded for these yet; start here"
+          detail="Criteria with no linked artifacts yet"
           accent={
             criterionRows.some((r) => r.complianceState === 'deficient') ? 'red' : 'emerald'
           }
@@ -114,46 +126,51 @@ export function CompletenessView() {
 
       {/* Stacked Verification vs Gap Chart + Standard Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <section className="lg:col-span-7 card p-6 flex flex-col">
+        <section className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-6 flex flex-col">
           <h2 className="text-base font-semibold text-slate-900">
-            Verified, in review and still needed, by NAAC criterion
+            Verified Artifacts vs. Open Gaps by Standard
           </h2>
           <p className="text-xs text-slate-500 mt-0.5 mb-5">
-            Each bar group is one NAAC criterion (C1 to C7)
+            Direct comparison of verified evidence slots, in-review uploads, and remaining gaps
           </p>
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData} margin={{ top: 8, right: 12, left: -16, bottom: 4 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                 <XAxis
                   dataKey="standard"
-                  tick={{ fontSize: 12, fill: CHART.tick, fontFamily: 'var(--font-mono)' }}
-                  axisLine={{ stroke: CHART.axis }}
+                  tick={{ fontSize: 12, fill: '#475569', fontFamily: 'var(--font-mono)' }}
+                  axisLine={{ stroke: '#CBD5E1' }}
                   tickLine={false}
                 />
                 <YAxis
                   allowDecimals={false}
-                  tick={{ fontSize: 12, fill: CHART.tick, fontFamily: 'var(--font-mono)' }}
+                  tick={{ fontSize: 12, fill: '#475569', fontFamily: 'var(--font-mono)' }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip
-                  cursor={{ fill: CHART.cursor }}
-                  contentStyle={CHART_TOOLTIP_STYLE}
+                  cursor={{ fill: '#F1F5F9' }}
+                  contentStyle={{
+                    backgroundColor: '#FFFFFF',
+                    borderColor: '#CBD5E1',
+                    borderRadius: '6px',
+                    fontSize: '12px',
+                  }}
                 />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Bar dataKey="Verified" fill={CHART.success} radius={[3, 3, 0, 0]} maxBarSize={32} />
-                <Bar dataKey="InReview" name="In Review" fill={CHART.warning} radius={[3, 3, 0, 0]} maxBarSize={32} />
-                <Bar dataKey="Missing" fill={CHART.neutral} radius={[3, 3, 0, 0]} maxBarSize={32} />
+                <Bar dataKey="Verified" fill="#15803D" radius={[3, 3, 0, 0]} maxBarSize={32} />
+                <Bar dataKey="InReview" name="In Review" fill="#D97706" radius={[3, 3, 0, 0]} maxBarSize={32} />
+                <Bar dataKey="Missing" fill="#CBD5E1" radius={[3, 3, 0, 0]} maxBarSize={32} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </section>
 
-        <section className="lg:col-span-5 card p-6">
-          <h2 className="text-base font-semibold text-slate-900">Progress by criterion</h2>
+        <section className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-6">
+          <h2 className="text-base font-semibold text-slate-900">Standard Readiness Index</h2>
           <p className="text-xs text-slate-500 mt-0.5 mb-4">
-            Aim for at least 80% before the final package
+            Target threshold is 80% verified coverage prior to dossier lock
           </p>
           <ul className="space-y-4">
             {standardStats.map((std) => (
@@ -161,7 +178,7 @@ export function CompletenessView() {
                 <div className="flex items-baseline justify-between gap-2 text-xs mb-1.5">
                   <span className="font-medium text-slate-900 truncate">
                     <span className="font-mono">{std.standardId}</span> ·{' '}
-                    {std.standardTitle.replace(/^(Criterion|Standard)\s+\d+:\s*/i, '')}
+                    {std.standardTitle.replace(/^Standard \d+:\s*/, '')}
                   </span>
                   <span className="font-mono tabular-nums text-slate-700 shrink-0">
                     {std.percentage}% ({std.verifiedArtifacts}/{std.requiredArtifacts})
@@ -184,14 +201,14 @@ export function CompletenessView() {
       </div>
 
       {/* Detailed Criterion Gap Matrix */}
-      <section className="card overflow-hidden">
+      <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Every indicator
+              Criterion-Level Deficiency Tracker
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Use the filter to see only the indicators that still need files
+              Filter by compliance state to prioritize missing departmental uploads
             </p>
           </div>
           <div
@@ -242,7 +259,7 @@ export function CompletenessView() {
                 <th className="py-2.5 px-4">Assignee</th>
                 <th className="py-2.5 px-4 text-right">Verified</th>
                 <th className="py-2.5 px-4 text-right">In Review</th>
-                <th className="py-2.5 px-4 text-right">Still needed</th>
+                <th className="py-2.5 px-4 text-right">Gap</th>
                 <th className="py-2.5 px-4">Target Date</th>
                 <th className="py-2.5 px-6">State</th>
               </tr>
@@ -268,12 +285,8 @@ export function CompletenessView() {
                   <td className="py-3.5 px-4 text-right font-mono text-xs tabular-nums text-amber-700">
                     {row.inReviewCount}
                   </td>
-                  <td
-                    className={`py-3.5 px-4 text-right font-mono text-xs tabular-nums font-semibold ${
-                      row.missingCount > 0 ? 'text-rose-700' : 'text-emerald-700'
-                    }`}
-                  >
-                    {row.missingCount > 0 ? row.missingCount : 'None'}
+                  <td className="py-3.5 px-4 text-right font-mono text-xs tabular-nums font-semibold text-slate-900">
+                    {row.missingCount > 0 ? `-${row.missingCount}` : '0'}
                   </td>
                   <td className="py-3.5 px-4 font-mono text-xs text-slate-600 whitespace-nowrap tabular-nums">
                     {formatShortDate(row.criterion.dueDate)}

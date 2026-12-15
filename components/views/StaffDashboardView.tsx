@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { ArrowRight, CheckCircle2, FileText } from 'lucide-react';
+import { UploadCloud, ArrowRight, FileText } from 'lucide-react';
 import { useWorkspace } from '../WorkspaceContext';
 import { computeCriterionCompleteness } from '@/lib/accreditation';
 import {
@@ -14,18 +14,6 @@ import {
   formatShortDate,
 } from '../ui/Primitives';
 
-type CriterionProgress = ReturnType<typeof computeCriterionCompleteness>;
-
-/** Criteria that still need files come first, soonest due date first. */
-function sortByWorkLeft(items: CriterionProgress[]): CriterionProgress[] {
-  return [...items].sort((a, b) => {
-    const aDone = a.missingCount === 0 ? 1 : 0;
-    const bDone = b.missingCount === 0 ? 1 : 0;
-    if (aDone !== bDone) return aDone - bDone;
-    return (a.criterion.dueDate || '').localeCompare(b.criterion.dueDate || '');
-  });
-}
-
 export function StaffDashboardView() {
   const { currentUser, activeRole, criteria, evidence, setActiveSection, can } = useWorkspace();
 
@@ -37,11 +25,11 @@ export function StaffDashboardView() {
           c.assigneeId === currentUser.uid ||
           c.department.toLowerCase() === currentUser.department.toLowerCase()
       );
-      return sortByWorkLeft(
-        (mine.length > 0 ? mine : active).map((c) => computeCriterionCompleteness(c, evidence))
+      return (mine.length > 0 ? mine : active).map((c) =>
+        computeCriterionCompleteness(c, evidence)
       );
     }
-    return sortByWorkLeft(active.map((c) => computeCriterionCompleteness(c, evidence)));
+    return active.map((c) => computeCriterionCompleteness(c, evidence));
   }, [activeRole, criteria, currentUser.department, currentUser.uid, evidence]);
 
   const myUploads = useMemo(() => {
@@ -63,58 +51,70 @@ export function StaffDashboardView() {
   return (
     <div className="space-y-8">
       <SectionHeader
-        title="Dashboard"
-        description={`The NAAC evidence assigned to ${currentUser.displayName} (${currentUser.department}) and what is still missing.`}
+        title="Department Staff Workspace"
+        description={`Assigned accreditation deliverables for ${currentUser.displayName} · ${currentUser.department}`}
+        action={
+          can('upload_evidence') ? (
+            <button
+              type="button"
+              onClick={() => setActiveSection('upload')}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-900 bg-white border border-slate-300 rounded-md hover:bg-slate-100 transition-colors whitespace-nowrap"
+            >
+              <UploadCloud className="w-4 h-4" />
+              <span>Upload New Evidence</span>
+            </button>
+          ) : null
+        }
       />
 
       {/* 4-Column Departmental Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-slate-200 rounded-lg overflow-hidden divide-y sm:divide-y-0 sm:divide-x divide-slate-200 bg-white">
         <MetricTile
-          label="My criteria"
+          label="Assigned Criteria"
           value={assignedCriteria.length}
-          detail="NAAC indicators assigned to you or your department"
+          detail="Active accreditation benchmarks in your scope"
         />
         <MetricTile
-          label="Records still needed"
+          label="Missing Evidence Slots"
           value={missingSlots}
-          detail="Verified files still needed to complete them"
+          detail="Additional verified artifacts required for 100%"
           accent={missingSlots > 0 ? 'amber' : 'emerald'}
         />
         <MetricTile
-          label="Verified files"
+          label="Verified Submissions"
           value={verifiedMine}
-          detail={`Out of ${myUploads.length} files from your department`}
+          detail={`Out of ${myUploads.length} departmental artifacts`}
           accent="emerald"
         />
         <MetricTile
-          label="Returned to you"
+          label="Revisions Requested"
           value={revisionNeeded}
           detail={
             revisionNeeded > 0
-              ? 'Read the reviewer note and upload a corrected file'
-              : 'Nothing to fix right now'
+              ? 'Review feedback and upload updated versions'
+              : 'No rejected artifacts pending rework'
           }
           accent={revisionNeeded > 0 ? 'red' : 'default'}
         />
       </div>
 
       {/* Assigned Criteria Action Queue */}
-      <section className="card">
+      <section className="bg-white border border-slate-200 rounded-lg">
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              What you still need to upload
+              Assigned Accreditation Criteria & Deadlines
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Unfinished criteria are listed first, with their due dates
+              Track evidence targets and upload supporting artifacts before target dates
             </p>
           </div>
           <button
             type="button"
             onClick={() => setActiveSection('completeness')}
-            className="text-xs font-medium text-brand-700 hover:text-brand-900 whitespace-nowrap"
+            className="text-xs font-medium text-blue-700 hover:text-blue-900 whitespace-nowrap"
           >
-            See all gaps
+            Completeness Details
           </button>
         </div>
 
@@ -170,18 +170,13 @@ export function StaffDashboardView() {
                     <ComplianceStateLabel state={item.complianceState} />
                   </td>
                   <td className="py-3.5 px-6 text-right whitespace-nowrap">
-                    {item.missingCount === 0 ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Done</span>
-                      </span>
-                    ) : can('upload_evidence') ? (
+                    {can('upload_evidence') ? (
                       <button
                         type="button"
                         onClick={() => setActiveSection('upload')}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:text-brand-900"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-900"
                       >
-                        <span>Upload ({item.missingCount} needed)</span>
+                        <span>Add Evidence</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                     ) : (
@@ -203,24 +198,24 @@ export function StaffDashboardView() {
       </section>
 
       {/* Departmental Submitted Artifacts */}
-      <section className="card">
+      <section className="bg-white border border-slate-200 rounded-lg">
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Your department&apos;s files
+              Recent Departmental Evidence Submissions
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Status of each file and any note from the reviewer
+              Verification feedback and AI classification alignment for your files
             </p>
           </div>
           {can('generate_documents') ? (
             <button
               type="button"
               onClick={() => setActiveSection('generator')}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-700 hover:text-brand-900 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 hover:text-blue-900 whitespace-nowrap"
             >
               <FileText className="w-3.5 h-3.5" />
-              <span>Create a report</span>
+              <span>Draft Narrative</span>
             </button>
           ) : null}
         </div>
@@ -229,8 +224,8 @@ export function StaffDashboardView() {
           <div className="p-6">
             <EmptyState
               title="No evidence uploaded yet"
-              description="Upload a circular, report, certificate or minutes to get started."
-              actionLabel={can('upload_evidence') ? 'Upload a file' : undefined}
+              description="Upload your first departmental policy, assessment report, or audit log to begin mapping evidence."
+              actionLabel={can('upload_evidence') ? 'Upload First Artifact' : undefined}
               onAction={can('upload_evidence') ? () => setActiveSection('upload') : undefined}
             />
           </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Search,
   X,
@@ -8,8 +8,6 @@ import {
   XCircle,
   Trash2,
   Eye,
-  Download,
-  FileText,
 } from 'lucide-react';
 import { useWorkspace } from '../WorkspaceContext';
 import { formatFileSize } from '@/lib/accreditation';
@@ -29,8 +27,8 @@ export function RepositoryView() {
     criteria,
     can,
     currentUser,
+    setActiveSection,
     reviewEvidence,
-    updateEvidenceMetadata,
     deleteEvidence,
     recordAuditEvent,
   } = useWorkspace();
@@ -40,6 +38,17 @@ export function RepositoryView() {
   const [standardFilter, setStandardFilter] = useState<string>('all');
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
   const [reviewNoteInput, setReviewNoteInput] = useState('');
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 12;
+
+  useEffect(() => {
+    if (!selectedDocId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedDocId(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedDocId]);
 
   const standards = useMemo(() => {
     const map = new Map<string, string>();
@@ -80,6 +89,13 @@ export function RepositoryView() {
       );
     });
   }, [criterionById, evidence, searchQuery, standardFilter, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredEvidence.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedEvidence = useMemo(
+    () => filteredEvidence.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [filteredEvidence, safePage]
+  );
 
   const selectedDoc: EvidenceArtifact | null = useMemo(
     () => evidence.find((e) => e.id === selectedDocId) || null,
@@ -125,12 +141,21 @@ export function RepositoryView() {
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="Evidence Library"
-        description="Every uploaded file with its NAAC criterion and status. Open a file to see its details or change its status."
+        title="Evidence Document Repository"
+        description="Central institutional archive of accreditation evidence artifacts, AI criterion mappings, and verification records."
+        action={
+          <button
+            type="button"
+            onClick={() => setActiveSection('completeness')}
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-900 bg-white border border-slate-300 rounded-md hover:bg-slate-100 transition-colors whitespace-nowrap"
+          >
+            <span>View Completeness Matrix</span>
+          </button>
+        }
       />
 
       {/* Search & Filter Toolbar */}
-      <div className="card p-4 space-y-4">
+      <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-4">
         <div className="flex flex-col md:flex-row gap-3">
           <div className="relative flex-1">
             <Search
@@ -145,8 +170,8 @@ export function RepositoryView() {
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by title, file name, criterion (e.g. 3.1), department or tag…"
-              className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600"
+              placeholder="Search by title, filename, criterion code (e.g. CR-1.1), department, or tag..."
+              className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
             />
           </div>
 
@@ -158,9 +183,9 @@ export function RepositoryView() {
               id="repo-standard-filter"
               value={standardFilter}
               onChange={(e) => setStandardFilter(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-600"
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600"
             >
-              <option value="all">All criteria</option>
+              <option value="all">All Standards</option>
               {standards.map(([id, title]) => (
                 <option key={id} value={id}>
                   {title}
@@ -211,21 +236,21 @@ export function RepositoryView() {
           }}
         />
       ) : (
-        <div className="card overflow-hidden">
+        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
-                  <th className="py-3 px-5">File</th>
-                  <th className="py-3 px-4">Criterion</th>
+                  <th className="py-3 px-5">Artifact & File</th>
+                  <th className="py-3 px-4">Mapped Criteria</th>
                   <th className="py-3 px-4">Department</th>
-                  <th className="py-3 px-4 text-right">AI confidence</th>
+                  <th className="py-3 px-4 text-right">AI Match</th>
                   <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-5 text-right"><span className="sr-only">Open</span></th>
+                  <th className="py-3 px-5 text-right">Inspect</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 text-sm">
-                {filteredEvidence.map((item) => {
+                {paginatedEvidence.map((item) => {
                   const mappedCodes = item.criterionIds
                     .map((cid) => criterionById.get(cid)?.code || cid)
                     .join(', ');
@@ -233,7 +258,7 @@ export function RepositoryView() {
                     <tr
                       key={item.id}
                       className={`hover:bg-slate-50/90 transition-colors ${
-                        selectedDocId === item.id ? 'bg-brand-50/50' : ''
+                        selectedDocId === item.id ? 'bg-blue-50/50' : ''
                       }`}
                     >
                       <td className="py-3.5 px-5 max-w-sm">
@@ -272,6 +297,35 @@ export function RepositoryView() {
               </tbody>
             </table>
           </div>
+          {totalPages > 1 ? (
+            <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3 text-xs text-slate-600">
+              <span>
+                Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filteredEvidence.length)} of{' '}
+                {filteredEvidence.length} artifacts
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="px-3 py-1 bg-white border border-slate-300 rounded hover:bg-slate-100 disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                <span className="font-mono">
+                  {safePage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="px-3 py-1 bg-white border border-slate-300 rounded hover:bg-slate-100 disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
       )}
 
@@ -314,20 +368,14 @@ export function RepositoryView() {
               <dl className="grid grid-cols-2 gap-4 text-xs border-b border-slate-200 pb-5">
                 <div>
                   <dt className="text-slate-500">Status</dt>
-                  <dd className="mt-1 flex items-center gap-2">
+                  <dd className="mt-1">
                     <EvidenceStatusLabel status={selectedDoc.status} />
-                    {selectedDoc.isDemo ? (
-                      <span className="font-mono text-[11px] text-amber-800">Demo</span>
-                    ) : null}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-slate-500">AI Alignment Confidence</dt>
                   <dd className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">
                     {selectedDoc.aiConfidence}%
-                    {selectedDoc.llmFallback ? (
-                      <span className="ml-1.5 font-sans font-normal text-amber-800">· LLM fallback</span>
-                    ) : null}
                   </dd>
                 </div>
                 <div>
@@ -342,250 +390,7 @@ export function RepositoryView() {
                     {selectedDoc.uploadedByName} · {selectedDoc.department}
                   </dd>
                 </div>
-                {selectedDoc.extractionMethod ? (
-                  <div>
-                    <dt className="text-slate-500">Text Extraction</dt>
-                    <dd className="mt-1 font-mono text-slate-800">
-                      {selectedDoc.extractionMethod}
-                      {typeof selectedDoc.ocrConfidence === 'number'
-                        ? ` (${selectedDoc.ocrConfidence}% OCR)`
-                        : ''}
-                    </dd>
-                  </div>
-                ) : null}
-                {selectedDoc.exifDate ? (
-                  <div>
-                    <dt className="text-slate-500">EXIF Capture Date</dt>
-                    <dd className="mt-1 font-mono text-slate-800">
-                      {formatShortDate(selectedDoc.exifDate)}
-                    </dd>
-                  </div>
-                ) : null}
-                {selectedDoc.sha256 ? (
-                  <div className="col-span-2">
-                    <dt className="text-slate-500">SHA-256 Digest</dt>
-                    <dd className="mt-1 font-mono text-[11px] text-slate-600 break-all">
-                      {selectedDoc.sha256}
-                    </dd>
-                  </div>
-                ) : null}
               </dl>
-
-              {/* Download & File Preview */}
-              <div className="space-y-3 border-b border-slate-200 pb-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-xs font-semibold text-slate-900">File Access & Preview</h3>
-                  {selectedDoc.downloadUrl ? (
-                    <a
-                      href={selectedDoc.downloadUrl}
-                      download={selectedDoc.fileName}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-900 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Download File</span>
-                    </a>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const content =
-                          selectedDoc.extractedText ||
-                          `${selectedDoc.title}\n\n${selectedDoc.summary}`;
-                        const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-                        const url = URL.createObjectURL(blob);
-                        const link = document.createElement('a');
-                        link.href = url;
-                        link.download = `${selectedDoc.fileName}.txt`;
-                        link.click();
-                        URL.revokeObjectURL(url);
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors"
-                    >
-                      <FileText className="w-3.5 h-3.5" />
-                      <span>Download Text Extract</span>
-                    </button>
-                  )}
-                </div>
-
-                {selectedDoc.downloadUrl &&
-                /^(JPG|JPEG|PNG|WEBP)$/i.test(selectedDoc.fileType) ? (
-                  <div className="border border-slate-200 rounded-md overflow-hidden bg-slate-50 p-2">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={selectedDoc.downloadUrl}
-                      alt={selectedDoc.photoCaption || selectedDoc.title}
-                      className="max-h-56 w-auto mx-auto rounded object-contain"
-                    />
-                    {selectedDoc.photoCaption ? (
-                      <p className="mt-2 text-xs text-slate-600 text-center">
-                        {selectedDoc.photoType ? `[${selectedDoc.photoType}] ` : ''}
-                        {selectedDoc.photoCaption}
-                      </p>
-                    ) : null}
-                  </div>
-                ) : selectedDoc.downloadUrl && /^PDF$/i.test(selectedDoc.fileType) ? (
-                  <iframe
-                    src={selectedDoc.downloadUrl}
-                    title={`Preview of ${selectedDoc.fileName}`}
-                    className="w-full h-56 border border-slate-200 rounded-md bg-slate-50"
-                  />
-                ) : null}
-
-                {selectedDoc.extractedText ? (
-                  <details className="border border-slate-200 rounded-md bg-slate-50/70">
-                    <summary className="px-3 py-2 text-xs font-medium text-slate-800 cursor-pointer select-none">
-                      Preview Extracted Text ({selectedDoc.extractedText.length.toLocaleString()} chars)
-                    </summary>
-                    <pre className="px-3 pb-3 pt-1 text-[11px] font-mono text-slate-700 whitespace-pre-wrap max-h-48 overflow-y-auto leading-relaxed">
-                      {selectedDoc.extractedText.slice(0, 4000)}
-                    </pre>
-                  </details>
-                ) : null}
-              </div>
-
-              {/* Quality Warnings, Duplicate Resolution & Event Link */}
-              {selectedDoc.qualityFlags &&
-              (selectedDoc.qualityFlags.isDuplicate || selectedDoc.qualityFlags.isAnomaly) ? (
-                <div className="space-y-3 border-b border-slate-200 pb-5">
-                  <h3 className="text-xs font-semibold text-slate-900">
-                    Quality Flags &amp; Resolution
-                  </h3>
-                  {selectedDoc.qualityFlags.isDuplicate ? (
-                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-md space-y-2 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-amber-900">
-                          Duplicate Warning ({selectedDoc.qualityFlags.duplicateMatches.length})
-                        </span>
-                        <span className="font-mono text-[11px] text-amber-800">
-                          {selectedDoc.qualityFlags.duplicateResolution || 'unresolved'}
-                        </span>
-                      </div>
-                      <ul className="space-y-1 text-[11px] text-amber-900">
-                        {selectedDoc.qualityFlags.duplicateMatches.map((m) => (
-                          <li key={m.evidenceId}>
-                            {m.title} ({m.fileName}) · {m.matchType} (
-                            {Math.round(m.similarity * 100)}%)
-                          </li>
-                        ))}
-                      </ul>
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void updateEvidenceMetadata(
-                              selectedDoc.id,
-                              {
-                                qualityFlags: {
-                                  ...selectedDoc.qualityFlags!,
-                                  duplicateResolution: 'not_duplicate',
-                                },
-                              },
-                              `Marked "${selectedDoc.title}" as Not a duplicate`
-                            )
-                          }
-                          className="px-2.5 py-1 text-[11px] font-medium bg-white border border-slate-300 rounded hover:bg-slate-100 text-slate-800"
-                        >
-                          Not a duplicate
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void updateEvidenceMetadata(
-                              selectedDoc.id,
-                              {
-                                qualityFlags: {
-                                  ...selectedDoc.qualityFlags!,
-                                  duplicateResolution: 'keep_both',
-                                },
-                              },
-                              `Resolved duplicate on "${selectedDoc.title}" as Keep both`
-                            )
-                          }
-                          className="px-2.5 py-1 text-[11px] font-medium bg-white border border-slate-300 rounded hover:bg-slate-100 text-slate-800"
-                        >
-                          Keep both
-                        </button>
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {selectedDoc.qualityFlags.isAnomaly ? (
-                    <div className="p-3 bg-red-50 border border-red-200 rounded-md space-y-2 text-xs">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-red-900">
-                          Quality Anomaly (iForest{' '}
-                          {Math.round(selectedDoc.qualityFlags.anomalyScore * 100)}%)
-                        </span>
-                        <span className="font-mono text-[11px] text-red-800">
-                          {selectedDoc.qualityFlags.anomalyAcknowledged
-                            ? 'Acknowledged'
-                            : 'Open'}
-                        </span>
-                      </div>
-                      <ul className="list-disc list-inside space-y-1 text-[11px] text-red-900">
-                        {selectedDoc.qualityFlags.anomalyReasons.map((reason, idx) => (
-                          <li key={idx}>{reason}</li>
-                        ))}
-                      </ul>
-                      {!selectedDoc.qualityFlags.anomalyAcknowledged ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void updateEvidenceMetadata(
-                              selectedDoc.id,
-                              {
-                                qualityFlags: {
-                                  ...selectedDoc.qualityFlags!,
-                                  anomalyAcknowledged: true,
-                                },
-                              },
-                              `Acknowledged quality anomaly on "${selectedDoc.title}"`
-                            )
-                          }
-                          className="px-2.5 py-1 text-[11px] font-medium bg-white border border-red-300 rounded hover:bg-red-100 text-red-900"
-                        >
-                          Acknowledge anomaly
-                        </button>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
-
-              {/* Link to Event Report (for photos/supporting artifacts) */}
-              {/^(JPG|JPEG|PNG|WEBP)$/i.test(selectedDoc.fileType) || selectedDoc.linkedEvidenceId ? (
-                <div className="space-y-2 border-b border-slate-200 pb-5">
-                  <label
-                    htmlFor="repo-link-event-report"
-                    className="block text-xs font-semibold text-slate-900"
-                  >
-                    Linked Event / Activity Report
-                  </label>
-                  <select
-                    id="repo-link-event-report"
-                    value={selectedDoc.linkedEvidenceId || ''}
-                    onChange={(e) =>
-                      void updateEvidenceMetadata(
-                        selectedDoc.id,
-                        { linkedEvidenceId: e.target.value || undefined },
-                        `Linked "${selectedDoc.title}" to evidence ${e.target.value || 'none'}`
-                      )
-                    }
-                    className="w-full text-xs bg-white border border-slate-300 rounded-md px-2.5 py-2 text-slate-800"
-                  >
-                    <option value="">-- Not linked to an event report --</option>
-                    {evidence
-                      .filter((ev) => ev.id !== selectedDoc.id)
-                      .map((ev) => (
-                        <option key={ev.id} value={ev.id}>
-                          {ev.title} ({ev.department})
-                        </option>
-                      ))}
-                  </select>
-                </div>
-              ) : null}
 
               {/* Executive Summary */}
               <div>
@@ -598,7 +403,7 @@ export function RepositoryView() {
               {/* Mapped Criteria */}
               <div>
                 <h3 className="text-xs font-semibold text-slate-900">
-                  Mapped NAAC Indicators
+                  Mapped Accreditation Criteria
                 </h3>
                 <ul className="mt-2 divide-y divide-slate-200 border-t border-b border-slate-200">
                   {selectedDoc.criterionIds.map((cid) => {
@@ -609,7 +414,7 @@ export function RepositoryView() {
                           {info?.code || cid}
                         </span>
                         <span className="text-slate-600 truncate">
-                          {info?.title || 'NAAC Indicator'}
+                          {info?.title || 'Institutional Criterion'}
                         </span>
                       </li>
                     );
@@ -664,7 +469,7 @@ export function RepositoryView() {
                       value={reviewNoteInput}
                       onChange={(e) => setReviewNoteInput(e.target.value)}
                       placeholder="Record verification remarks or specific revision instructions..."
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-600"
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
                     />
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -716,7 +521,7 @@ export function RepositoryView() {
               <button
                 type="button"
                 onClick={() => setSelectedDocId(null)}
-                className="px-4 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors"
+                className="px-4 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100"
               >
                 Close
               </button>

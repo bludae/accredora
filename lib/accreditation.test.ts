@@ -4,10 +4,8 @@ import {
   computeCriterionCompleteness,
   computeOverallReadiness,
   computeStandardCompleteness,
-  criteriaToCsv,
   formatFileSize,
   hasPermission,
-  parseCriteriaCsv,
   sanitizeId,
   validateCriterionInput,
   validateEvidenceInput,
@@ -16,66 +14,62 @@ import type { AccreditationCriterion, EvidenceArtifact, GeneratedNarrative, Subm
 
 const sampleCriteria: AccreditationCriterion[] = [
   {
-    id: 'naac-1-1',
-    code: '1.1',
-    standardId: 'C1',
-    standardTitle: 'Criterion 1: Curricular Aspects',
-    title: 'Curriculum design and syllabus revision',
-    description: 'Academic calendar and syllabus revision compliance documentation.',
-    department: 'Computer Applications',
-    assigneeId: 'user-staff-1',
-    assigneeName: 'Prof. Rahul Menon',
+    id: 'cr-1-1',
+    code: 'CR-1.1',
+    standardId: 'STD-1',
+    standardTitle: 'Standard 1: Mission & Integrity',
+    title: 'Board-Approved Mission Statement',
+    description: 'Mission statement publicly articulated and periodically reviewed.',
+    department: 'Institutional Effectiveness',
+    assigneeId: 'staff-1',
+    assigneeName: 'Dr. Elena Rostova',
+    requiredCount: 2,
+    dueDate: '2026-12-20',
+    status: 'active',
+    visibility: 'institution',
+    createdBy: 'admin-1',
+    createdAt: '2026-10-01T10:00:00Z',
+    updatedAt: '2026-10-01T10:00:00Z',
+  },
+  {
+    id: 'cr-2-1',
+    code: 'CR-2.1',
+    standardId: 'STD-2',
+    standardTitle: 'Standard 2: Governance & Ethics',
+    title: 'Conflict of Interest Disclosures',
+    description: 'Annual board and officer conflict of interest compliance filings.',
+    department: 'Office of General Counsel',
+    assigneeId: 'staff-2',
+    assigneeName: 'Marcus Vance',
     requiredCount: 2,
     dueDate: '2027-01-15',
     status: 'active',
     visibility: 'institution',
-    createdBy: 'user-admin-1',
+    createdBy: 'admin-1',
     createdAt: '2026-10-01T10:00:00Z',
     updatedAt: '2026-10-01T10:00:00Z',
-    keywordHints: ['curriculum', 'syllabus', 'FYUGP'],
-    isPlaceholder: true,
-  },
-  {
-    id: 'naac-3-2',
-    code: '3.2',
-    standardId: 'C3',
-    standardTitle: 'Criterion 3: Research, Innovations and Extension',
-    title: 'Extension, NSS and community outreach',
-    description: 'NSS special camps and community outreach documentation.',
-    department: 'NSS Unit',
-    assigneeId: 'user-staff-3',
-    assigneeName: 'Mr. Arjun Das',
-    requiredCount: 2,
-    dueDate: '2027-02-10',
-    status: 'active',
-    visibility: 'institution',
-    createdBy: 'user-admin-1',
-    createdAt: '2026-10-01T10:00:00Z',
-    updatedAt: '2026-10-01T10:00:00Z',
-    keywordHints: ['NSS', 'extension', 'community'],
-    isPlaceholder: true,
   },
 ];
 
 const sampleEvidence: EvidenceArtifact[] = [
   {
     id: 'ev-1',
-    title: 'FYUGP Curriculum Delivery Plan',
-    fileName: 'DBC-Academic-Calendar-FYUGP-2026.pdf',
+    title: 'Board Mission Review Minutes 2026',
+    fileName: 'board-mission-minutes-2026.pdf',
     fileType: 'PDF',
     fileSizeBytes: 512000,
-    department: 'IQAC',
-    summary: 'Approved academic calendar and syllabus delivery plans.',
-    criterionIds: ['naac-1-1'],
-    tags: ['FYUGP', 'Curriculum'],
+    department: 'Institutional Effectiveness',
+    summary: 'Approved minutes documenting annual mission review.',
+    criterionIds: ['cr-1-1'],
+    tags: ['Mission', 'Board'],
     aiConfidence: 96,
-    aiRationale: 'Directly confirms curriculum delivery planning.',
+    aiRationale: 'Directly confirms board mission ratification.',
     aiGaps: [],
     status: 'verified',
-    reviewNote: 'Verified by IQAC Coordinator.',
-    reviewedBy: 'Dr. Anitha Joseph',
-    uploadedBy: 'user-staff-1',
-    uploadedByName: 'Prof. Rahul Menon',
+    reviewNote: 'Verified by Accreditation Chair.',
+    reviewedBy: 'admin-1',
+    uploadedBy: 'staff-1',
+    uploadedByName: 'Dr. Elena Rostova',
     version: 'v1.0',
     visibility: 'institution',
     createdAt: '2026-11-01T10:00:00Z',
@@ -83,22 +77,22 @@ const sampleEvidence: EvidenceArtifact[] = [
   },
   {
     id: 'ev-2',
-    title: 'Board of Studies Syllabus Feedback',
-    fileName: 'DBC-BoS-Syllabus-Feedback-2026.pdf',
+    title: 'University Mission Charter Public Filing',
+    fileName: 'mission-charter-2026.pdf',
     fileType: 'PDF',
     fileSizeBytes: 245000,
-    department: 'Computer Applications',
-    summary: 'Departmental syllabus revision recommendations sent to University of Calicut.',
-    criterionIds: ['naac-1-1'],
-    tags: ['Syllabus', 'BoS'],
+    department: 'Institutional Effectiveness',
+    summary: 'Public charter published in the academic catalog.',
+    criterionIds: ['cr-1-1'],
+    tags: ['Mission', 'Catalog'],
     aiConfidence: 93,
-    aiRationale: 'Confirms syllabus feedback loop.',
+    aiRationale: 'Confirms public articulation of institutional mission.',
     aiGaps: [],
     status: 'verified',
     reviewNote: 'Approved.',
-    reviewedBy: 'Dr. Anitha Joseph',
-    uploadedBy: 'user-staff-1',
-    uploadedByName: 'Prof. Rahul Menon',
+    reviewedBy: 'admin-1',
+    uploadedBy: 'staff-1',
+    uploadedByName: 'Dr. Elena Rostova',
     version: 'v1.0',
     visibility: 'institution',
     createdAt: '2026-11-03T10:00:00Z',
@@ -106,22 +100,22 @@ const sampleEvidence: EvidenceArtifact[] = [
   },
   {
     id: 'ev-3',
-    title: 'Draft NSS Camp Report',
-    fileName: 'DBC-NSS-Camp-Draft.docx',
+    title: 'Draft Ethics Disclosure Form',
+    fileName: 'ethics-disclosure-draft.docx',
     fileType: 'DOCX',
     fileSizeBytes: 120000,
-    department: 'NSS Unit',
-    summary: 'Preliminary NSS community outreach report awaiting attendance sheet.',
-    criterionIds: ['naac-3-2'],
-    tags: ['NSS'],
+    department: 'Office of General Counsel',
+    summary: 'Preliminary conflict of interest form awaiting signature audit.',
+    criterionIds: ['cr-2-1'],
+    tags: ['Ethics'],
     aiConfidence: 82,
-    aiRationale: 'Matches extension outreach criteria.',
-    aiGaps: ['Missing signed volunteer register'],
+    aiRationale: 'Matches governance conflict policy template.',
+    aiGaps: ['Missing signed trustee summary log'],
     status: 'under_review',
     reviewNote: '',
     reviewedBy: '',
-    uploadedBy: 'user-staff-3',
-    uploadedByName: 'Mr. Arjun Das',
+    uploadedBy: 'staff-2',
+    uploadedByName: 'Marcus Vance',
     version: 'v0.9',
     visibility: 'institution',
     createdAt: '2026-11-05T10:00:00Z',
@@ -131,22 +125,19 @@ const sampleEvidence: EvidenceArtifact[] = [
 
 test('RBAC permission matrix strictly enforces Admin, Staff, and Reviewer boundaries', () => {
   assert.equal(hasPermission('admin', 'manage_criteria'), true);
-  assert.equal(hasPermission('admin', 'manage_ml_models'), true);
-  assert.equal(hasPermission('admin', 'manage_templates'), true);
-  assert.equal(hasPermission('admin', 'view_insights'), true);
+  assert.equal(hasPermission('admin', 'manage_roles'), true);
   assert.equal(hasPermission('admin', 'lock_submission'), true);
 
   assert.equal(hasPermission('staff', 'upload_evidence'), true);
   assert.equal(hasPermission('staff', 'generate_documents'), true);
   assert.equal(hasPermission('staff', 'manage_criteria'), false);
-  assert.equal(hasPermission('staff', 'manage_ml_models'), false);
-  assert.equal(hasPermission('staff', 'view_insights'), false);
+  assert.equal(hasPermission('staff', 'approve_evidence'), false);
+  assert.equal(hasPermission('staff', 'manage_roles'), false);
 
   assert.equal(hasPermission('reviewer', 'view_audit_logs'), true);
-  assert.equal(hasPermission('reviewer', 'view_insights'), true);
-  assert.equal(hasPermission('reviewer', 'review_queue'), true);
   assert.equal(hasPermission('reviewer', 'upload_evidence'), false);
-  assert.equal(hasPermission('reviewer', 'manage_ml_models'), false);
+  assert.equal(hasPermission('reviewer', 'approve_evidence'), false);
+  assert.equal(hasPermission('reviewer', 'lock_submission'), false);
 });
 
 test('computeCriterionCompleteness accurately tracks verified, in-review, and gap counts', () => {
@@ -173,32 +164,32 @@ test('computeStandardCompleteness and computeOverallReadiness calculate weighted
   const docs: GeneratedNarrative[] = [
     {
       id: 'doc-1',
-      title: 'Criterion 1 NAAC Narrative',
+      title: 'Standard 1 Assurance Argument',
       documentType: 'self_assessment',
-      standardId: 'C1',
-      contentMarkdown: '# Criterion 1\nComprehensive curricular evidence narrative.',
+      standardId: 'STD-1',
+      contentMarkdown: '# Standard 1\nComprehensive mission evidence narrative.',
       citedEvidenceIds: ['ev-1', 'ev-2'],
       status: 'approved',
-      authorId: 'user-admin-1',
-      authorName: 'Dr. Anitha Joseph',
+      authorId: 'admin-1',
+      authorName: 'Dr. Priya Nair',
       visibility: 'institution',
       createdAt: '2026-11-10T10:00:00Z',
       updatedAt: '2026-11-10T10:00:00Z',
     },
   ];
   const pkg: SubmissionPackage = {
-    id: 'sub-naac-1',
-    cycleName: 'NAAC Cycle 2',
-    accreditingBody: 'NAAC',
-    targetDate: '2027-03-31',
+    id: 'sub-1',
+    cycleName: '2026-2027 Reaffirmation',
+    accreditingBody: 'Higher Learning Commission',
+    targetDate: '2027-03-01',
     includedDocumentIds: ['ev-1', 'ev-2'],
     checklistCompleted: ['c1', 'c2'],
     readinessScore: 0,
     status: 'draft',
-    ownerId: 'user-admin-1',
+    ownerId: 'admin-1',
     visibility: 'institution',
     createdAt: '2026-11-01T00:00:00Z',
-    updatedAt: '2026-11-10T10:00:00Z',
+    updatedAt: '2026-11-10T00:00:00Z',
   };
 
   const readiness = computeOverallReadiness(sampleCriteria, sampleEvidence, docs, pkg);
@@ -207,17 +198,6 @@ test('computeStandardCompleteness and computeOverallReadiness calculate weighted
   assert.equal(readiness.deficientCriteriaCount, 0);
   assert.equal(readiness.auditChecks.find((c) => c.id === 'chk-evidence-threshold')?.passed, false);
   assert.equal(readiness.auditChecks.find((c) => c.id === 'chk-dossier-manifest')?.passed, true);
-});
-
-test('criteria CSV export and import round-trips cleanly', () => {
-  const csv = criteriaToCsv(sampleCriteria);
-  const parsed = parseCriteriaCsv(csv);
-  assert.equal(parsed.errors.length, 0);
-  assert.equal(parsed.rows.length, 2);
-  assert.equal(parsed.rows[0].code, '1.1');
-  assert.equal(parsed.rows[0].standardId, 'C1');
-  assert.deepEqual(parsed.rows[0].keywordHints, ['curriculum', 'syllabus', 'FYUGP']);
-  assert.equal(parsed.rows[1].code, '3.2');
 });
 
 test('input validation rejects missing fields and enforces schema boundaries', () => {
@@ -254,5 +234,5 @@ test('utility formatters produce deterministic outputs', () => {
   assert.equal(formatFileSize(512), '512 B');
   assert.equal(formatFileSize(2048), '2.0 KB');
   assert.equal(formatFileSize(2 * 1024 * 1024), '2.00 MB');
-  assert.equal(sanitizeId('C1 / 1.1 Curriculum!'), 'C1-1-1-Curriculum');
+  assert.equal(sanitizeId('CR 1.1 / Mission!'), 'CR-1-1-Mission');
 });

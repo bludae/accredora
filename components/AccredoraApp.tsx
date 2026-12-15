@@ -14,10 +14,6 @@ import { CompletenessView } from './views/CompletenessView';
 import { DocumentGeneratorView } from './views/DocumentGeneratorView';
 import { SubmissionPrepView } from './views/SubmissionPrepView';
 import { AuditRbacView } from './views/AuditRbacView';
-import { ModelLabView } from './views/ModelLabView';
-import { SearchAssistantView } from './views/SearchAssistantView';
-import { InsightsView } from './views/InsightsView';
-import { ReviewQueueView } from './views/ReviewQueueView';
 import type { NavSection } from '@/lib/types';
 
 const VALID_SECTIONS: NavSection[] = [
@@ -25,14 +21,10 @@ const VALID_SECTIONS: NavSection[] = [
   'staff-dashboard',
   'repository',
   'upload',
-  'search-assistant',
   'criteria',
   'completeness',
   'generator',
   'submission',
-  'insights',
-  'review-queue',
-  'model-lab',
   'audit-rbac',
 ];
 
@@ -58,8 +50,6 @@ function WorkspaceViewport() {
         return <RepositoryView />;
       case 'upload':
         return <UploadClassifyView />;
-      case 'search-assistant':
-        return <SearchAssistantView />;
       case 'criteria':
         return <CriteriaManagementView />;
       case 'completeness':
@@ -68,12 +58,6 @@ function WorkspaceViewport() {
         return <DocumentGeneratorView />;
       case 'submission':
         return <SubmissionPrepView />;
-      case 'insights':
-        return <InsightsView />;
-      case 'review-queue':
-        return <ReviewQueueView />;
-      case 'model-lab':
-        return <ModelLabView />;
       case 'audit-rbac':
         return <AuditRbacView />;
       default:
