@@ -234,26 +234,26 @@ export function computeOverallReadiness(
   const auditChecks: SubmissionAuditCheck[] = [
     {
       id: 'chk-evidence-threshold',
-      label: 'Verified Evidence Threshold (>= 80%)',
+      label: 'At least 80% of required records verified',
       category: 'Evidence Coverage',
       passed: overallCompletenessPct >= 80,
       severity: 'blocker',
-      detail: `${totalVerified} of ${totalRequired} required evidence slots verified (${overallCompletenessPct}%).`,
+      detail: `${totalVerified} of ${totalRequired} required records are verified (${overallCompletenessPct}%).`,
     },
     {
       id: 'chk-zero-deficient',
-      label: 'No Deficient NAAC Indicators',
+      label: 'Every indicator has some evidence',
       category: 'Gap Analysis',
       passed: deficientCriteriaCount === 0,
       severity: 'blocker',
       detail:
         deficientCriteriaCount === 0
-          ? 'Every active NAAC indicator has verified or in-review artifacts.'
-          : `${deficientCriteriaCount} active indicator(s) have zero linked evidence.`,
+          ? 'Every active NAAC indicator has a verified file or one in review.'
+          : `${deficientCriteriaCount} indicator(s) have no files yet (see Progress & Gaps).`,
     },
     {
       id: 'chk-duplicates',
-      label: 'Unresolved Duplicates Cleared',
+      label: 'No unresolved duplicate files',
       category: 'Data Quality',
       passed: unresolvedDuplicatesCount === 0,
       severity: 'blocker',
@@ -264,18 +264,18 @@ export function computeOverallReadiness(
     },
     {
       id: 'chk-pending-queue',
-      label: 'IQAC Review Queue Cleared',
+      label: 'No files waiting for review',
       category: 'Governance Sign-Off',
       passed: pendingReviewCount === 0,
       severity: 'warning',
       detail:
         pendingReviewCount === 0
           ? 'All uploaded evidence has been verified or resolved.'
-          : `${pendingReviewCount} artifact(s) await IQAC verification.`,
+          : `${pendingReviewCount} file(s) are waiting in Review & Verify.`,
     },
     {
       id: 'chk-anomalies',
-      label: 'Quality Anomalies Reviewed',
+      label: 'Odd dates and other warnings checked',
       category: 'Data Quality',
       passed: unresolvedAnomaliesCount === 0,
       severity: 'warning',
@@ -286,15 +286,15 @@ export function computeOverallReadiness(
     },
     {
       id: 'chk-narratives',
-      label: 'NAAC Criterion Narratives Drafted',
+      label: 'Written sections for most criteria',
       category: 'Documentation',
       passed: narrativesCovered >= Math.max(1, Math.ceil(standards.length * 0.6)),
       severity: 'warning',
-      detail: `${narrativesCovered} of ${standards.length} NAAC criteria have linked narrative drafts.`,
+      detail: `${narrativesCovered} of ${standards.length} NAAC criteria have a write-up (Create Report → NAAC criterion write-up).`,
     },
     {
       id: 'chk-dossier-manifest',
-      label: 'Submission Package Manifest Populated',
+      label: 'Package has files in it',
       category: 'Filing Package',
       passed: Boolean(submission && submission.includedDocumentIds.length > 0),
       severity: 'blocker',

@@ -92,7 +92,7 @@ evidence-only engine in `lib/narrative.ts`. Never commit `.env.local`.
 
 ```bash
 # Run all unit tests (accreditation logic, Firestore/Storage rules, scratch ML & NLP)
-npx --yes tsx --test lib/accreditation.test.ts firestore.rules.test.ts lib/ml/*.test.ts lib/narrative.test.ts
+npx --yes tsx --test lib/accreditation.test.ts lib/navigation.test.ts firestore.rules.test.ts lib/ml/*.test.ts lib/narrative.test.ts lib/ai-autofill.test.ts
 
 # Lint TypeScript, React, and Firestore security rules
 npm run lint

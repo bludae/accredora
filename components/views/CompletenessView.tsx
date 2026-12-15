@@ -12,7 +12,6 @@ import {
   Legend,
 } from 'recharts';
 import { CHART, CHART_TOOLTIP_STYLE } from '@/lib/chart-theme';
-import { UploadCloud } from 'lucide-react';
 import { useWorkspace } from '../WorkspaceContext';
 import {
   computeCriterionCompleteness,
@@ -29,7 +28,7 @@ import {
 type ComplianceFilter = 'all' | 'deficient' | 'in_progress' | 'compliant';
 
 export function CompletenessView() {
-  const { criteria, evidence, can, setActiveSection } = useWorkspace();
+  const { criteria, evidence } = useWorkspace();
   const [filter, setFilter] = useState<ComplianceFilter>('all');
 
   const activeCriteria = useMemo(
@@ -79,46 +78,34 @@ export function CompletenessView() {
   return (
     <div className="space-y-8">
       <SectionHeader
-        title="Evidence Completeness & Gap Analysis"
-        description="Track verified evidence coverage against institutional quotas across every accreditation standard and surface missing deliverables."
-        action={
-          can('upload_evidence') ? (
-            <button
-              type="button"
-              onClick={() => setActiveSection('upload')}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-900 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors transition-colors whitespace-nowrap"
-            >
-              <UploadCloud className="w-4 h-4" />
-              <span>Close Evidence Gap</span>
-            </button>
-          ) : null
-        }
+        title="Progress & Gaps"
+        description="How many verified records each NAAC criterion has, against how many it needs. Rows in red still need evidence."
       />
 
       {/* 4-Column Summary Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <MetricTile
-          label="Overall Coverage"
+          label="Overall progress"
           value={`${totals.pct}%`}
-          detail={`${totals.verified} of ${totals.required} required artifacts verified`}
+          detail={`${totals.verified} of ${totals.required} required records are verified`}
           accent={totals.pct >= 80 ? 'emerald' : 'amber'}
         />
         <MetricTile
-          label="Fully Compliant Criteria"
+          label="Indicators complete"
           value={`${totals.compliant}/${criterionRows.length}`}
-          detail="Criteria meeting 100% of verified quota"
+          detail="Indicators with every required record verified"
           accent="emerald"
         />
         <MetricTile
-          label="Missing Verified Artifacts"
+          label="Records still needed"
           value={totals.missing}
-          detail="Remaining evidence slots before submission lock"
+          detail="Verified files still needed across all indicators"
           accent={totals.missing > 0 ? 'amber' : 'emerald'}
         />
         <MetricTile
-          label="Zero-Evidence Deficiencies"
+          label="Indicators with no evidence"
           value={criterionRows.filter((r) => r.complianceState === 'deficient').length}
-          detail="Criteria with no linked artifacts yet"
+          detail="Nothing uploaded for these yet; start here"
           accent={
             criterionRows.some((r) => r.complianceState === 'deficient') ? 'red' : 'emerald'
           }
@@ -129,10 +116,10 @@ export function CompletenessView() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         <section className="lg:col-span-7 card p-6 flex flex-col">
           <h2 className="text-base font-semibold text-slate-900">
-            Verified Artifacts vs. Open Gaps by Standard
+            Verified, in review and still needed, by NAAC criterion
           </h2>
           <p className="text-xs text-slate-500 mt-0.5 mb-5">
-            Direct comparison of verified evidence slots, in-review uploads, and remaining gaps
+            Each bar group is one NAAC criterion (C1 to C7)
           </p>
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -164,9 +151,9 @@ export function CompletenessView() {
         </section>
 
         <section className="lg:col-span-5 card p-6">
-          <h2 className="text-base font-semibold text-slate-900">Standard Readiness Index</h2>
+          <h2 className="text-base font-semibold text-slate-900">Progress by criterion</h2>
           <p className="text-xs text-slate-500 mt-0.5 mb-4">
-            Target threshold is 80% verified coverage prior to dossier lock
+            Aim for at least 80% before the final package
           </p>
           <ul className="space-y-4">
             {standardStats.map((std) => (
@@ -201,10 +188,10 @@ export function CompletenessView() {
         <div className="px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Criterion-Level Deficiency Tracker
+              Every indicator
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Filter by compliance state to prioritize missing departmental uploads
+              Use the filter to see only the indicators that still need files
             </p>
           </div>
           <div
@@ -255,7 +242,7 @@ export function CompletenessView() {
                 <th className="py-2.5 px-4">Assignee</th>
                 <th className="py-2.5 px-4 text-right">Verified</th>
                 <th className="py-2.5 px-4 text-right">In Review</th>
-                <th className="py-2.5 px-4 text-right">Gap</th>
+                <th className="py-2.5 px-4 text-right">Still needed</th>
                 <th className="py-2.5 px-4">Target Date</th>
                 <th className="py-2.5 px-6">State</th>
               </tr>
@@ -281,8 +268,12 @@ export function CompletenessView() {
                   <td className="py-3.5 px-4 text-right font-mono text-xs tabular-nums text-amber-700">
                     {row.inReviewCount}
                   </td>
-                  <td className="py-3.5 px-4 text-right font-mono text-xs tabular-nums font-semibold text-slate-900">
-                    {row.missingCount > 0 ? `-${row.missingCount}` : '0'}
+                  <td
+                    className={`py-3.5 px-4 text-right font-mono text-xs tabular-nums font-semibold ${
+                      row.missingCount > 0 ? 'text-rose-700' : 'text-emerald-700'
+                    }`}
+                  >
+                    {row.missingCount > 0 ? row.missingCount : 'None'}
                   </td>
                   <td className="py-3.5 px-4 font-mono text-xs text-slate-600 whitespace-nowrap tabular-nums">
                     {formatShortDate(row.criterion.dueDate)}

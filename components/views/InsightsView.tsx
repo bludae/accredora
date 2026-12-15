@@ -178,8 +178,8 @@ export function InsightsView() {
     return (
       <div className="space-y-6">
         <SectionHeader
-          title="Institutional ML Insights"
-          description="Unsupervised clustering (K-Means + PCA), LDA topic discovery, stakeholder feedback sentiment, and extractive vs abstractive summarization."
+          title="ML Insights"
+          description="Patterns found in the evidence by machine learning: groups of similar documents (K-Means + PCA), common topics (LDA), feedback sentiment and summaries."
         />
         <EmptyState
           title="Admin or Reviewer Access Required"
@@ -200,8 +200,8 @@ export function InsightsView() {
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="Institutional ML Insights"
-        description="From-scratch K-Means++ clustering with 2D PCA projection, Collapsed Gibbs LDA topics, VADER-style feedback sentiment by department, and TextRank vs Gemini summaries."
+        title="ML Insights"
+        description="Patterns found in the evidence by machine learning written from scratch: groups of similar documents (K-Means++ with a PCA map), common topics (LDA), feedback sentiment by department, and TextRank vs Gemini summaries."
         action={
           <button
             type="button"

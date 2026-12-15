@@ -5,6 +5,7 @@ import * as XLSX from 'xlsx';
 import exifr from 'exifr';
 import { Jimp } from 'jimp';
 import type { ExtractionMethod } from '@/lib/types';
+import { ACCREDORA_AI_MODEL, describeGeminiError, getGeminiClient, hasGeminiKey, withTimeout } from '@/lib/gemini';
 
 export const runtime = 'nodejs';
 
@@ -78,6 +79,36 @@ async function runOcr(buffer: Buffer): Promise<{ text: string; confidence: numbe
   }
 }
 
+const VISION_PROMPT = [
+  'Transcribe every piece of text visible in this image, exactly as written, line by line from top to bottom.',
+  'Keep Malayalam in Malayalam script and English in English. Do not translate, correct, summarise or add anything.',
+  'Write each poster line or table row on its own line. Skip only text that is truly unreadable.',
+  'Output plain text only, with no comments or formatting.',
+].join(' ');
+
+/**
+ * Reads an image with Gemini vision. Much better than Tesseract on posters, WhatsApp photos,
+ * decorative fonts and mixed Malayalam/English. Returns '' on any problem so Tesseract runs instead.
+ */
+async function readImageWithGemini(buffer: Buffer, mimeType: string): Promise<string> {
+  try {
+    const ai = getGeminiClient();
+    const res = await withTimeout(
+      ai.models.generateContent({
+        model: ACCREDORA_AI_MODEL,
+        contents: [{ inlineData: { mimeType, data: buffer.toString('base64') } }, VISION_PROMPT],
+        config: { temperature: 0 },
+      }),
+      45_000,
+      'Gemini image reading'
+    );
+    return (res.text ?? '').replace(/^```[a-z]*\n?|```$/g, '').trim();
+  } catch (err) {
+    console.warn('Gemini image reading unavailable, using Tesseract:', describeGeminiError(err));
+    return '';
+  }
+}
+
 async function extractPdfText(buffer: Buffer): Promise<string> {
   try {
     const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
@@ -122,6 +153,8 @@ export async function POST(req: NextRequest) {
     const formData = await req.formData();
     const file = formData.get('file');
     const skipOcr = formData.get('skipOcr') === 'true';
+    // Local-Only Mode: never send the file to Gemini, use Tesseract on this server instead.
+    const localOnly = formData.get('localOnly') === 'true';
 
     if (!file || !(file instanceof Blob)) {
       return NextResponse.json({ error: 'Attach a file in the "file" field.' }, { status: 400 });
@@ -154,6 +187,7 @@ export async function POST(req: NextRequest) {
     let exifDate: string | undefined;
     let dHash: string | undefined;
     let scannedPdfDetected = false;
+    let ocrEngine: 'gemini' | 'tesseract' | undefined;
 
     if (ext === 'txt' || ext === 'md' || ext === 'csv' || ext === 'json') {
       extractedText = buffer.toString('utf8').trim();
@@ -193,13 +227,29 @@ export async function POST(req: NextRequest) {
       // 2. Compute 64-bit dHash for near-duplicate image detection
       dHash = await computeImageDHash(buffer);
 
-      // 3. Run Tesseract.js OCR (English + Malayalam)
+      // 3. Read the text: Gemini vision first (when allowed), Tesseract.js (English + Malayalam) otherwise
       if (!skipOcr) {
-        const ocr = await runOcr(buffer);
-        if (ocr.text) {
-          extractedText = ocr.text;
-          extractionMethod = 'ocr';
-          ocrConfidence = ocr.confidence;
+        const mimeType = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+        if (!localOnly && hasGeminiKey()) {
+          const visionText = await readImageWithGemini(buffer, mimeType);
+          if (visionText) {
+            extractedText = visionText;
+            extractionMethod = 'ocr';
+            ocrEngine = 'gemini';
+          }
+        }
+        if (!extractedText) {
+          // Tesseract downloads its language data on first use; never let that block forever.
+          const ocr = await withTimeout(runOcr(buffer), 120_000, 'Tesseract OCR').catch(() => ({
+            text: '',
+            confidence: 0,
+          }));
+          if (ocr.text) {
+            extractedText = ocr.text;
+            extractionMethod = 'ocr';
+            ocrConfidence = ocr.confidence;
+            ocrEngine = 'tesseract';
+          }
         }
       }
     }
@@ -215,6 +265,7 @@ export async function POST(req: NextRequest) {
       extractedText: truncatedText,
       extractionMethod,
       ocrConfidence,
+      ocrEngine,
       exifDate,
       dHash,
       scannedPdfDetected,

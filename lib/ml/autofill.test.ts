@@ -5,6 +5,7 @@ import {
   extractAcademicYear,
   extractKeyValueLines,
   extractParticipantCount,
+  joinWrappedLines,
   keyMatchScore,
   suggestTemplateValues,
 } from './template-autofill';
@@ -125,4 +126,56 @@ test('sentence splitter keeps titles and initials attached to names', () => {
     'The talk was led by Dr. Anitha Nair from IIT Palakkad.',
     'Circular No. 14 was issued by K. K. Safwan on time.',
   ]);
+});
+
+test('noisy poster OCR gives no gibberish suggestions and no "Venue:" line as the title', () => {
+  const activityTemplate = SEED_TEMPLATES.find((t) => t.fields.some((f) => /activity title/i.test(f.label)));
+  assert.ok(activityTemplate, 'seed data has an activity template');
+  const ocr = [
+    'ദ്വ 1 = WEDNESDAY ം MAMPETTA iT',
+    '\\ hat =i] bie ꯗ od ഥ 2 J er യ | By 181 ] NY et 0 | ⓘ 4 ക dl Fr So. CR, of ആ be ꠅ Pe 4 ച y / ꠅ ഇ, > » Together for a healthier, stigma-free society a',
+    'Venue: Seminar Hall',
+  ].join('\n');
+  const result = suggestTemplateValues(activityTemplate!, [{ fileName: 'poster.jpeg', text: ocr }]);
+  for (const s of result) {
+    assert.ok(!/=i\]|ꯗ|\biT\b/.test(s.value), `no gibberish in ${s.fieldName}: ${s.value}`);
+    assert.ok(!/^venue:/i.test(s.value), `labelled line not used as ${s.fieldName}`);
+  }
+  assert.ok(result.some((s) => s.value === 'Seminar Hall'));
+});
+
+test('wrapped PDF lines, closing lines after a list and a heading line do not leak into the report', () => {
+  const circular = [
+    'DON BOSCO COLLEGE, MAMPETTA, KOZHIKODE',
+    'Resource Person: Dr. Arun Kumar, Professor, Department of Computer Science, National Institute',
+    'of Technology Calicut',
+    'Objectives',
+    '1. To introduce students to practical uses of artificial intelligence in teaching and learning.',
+    '2. To discuss ethical and responsible use of generative AI tools by students.',
+    'All BCA students are directed to attend. Attendance will be recorded.',
+    'Principal',
+  ].join('\n');
+  const notes = [
+    'Report Notes – National Seminar on AI in Education',
+    '',
+    'The seminar was inaugurated by the Principal at 10:00 AM. Dr. Arun Kumar delivered the keynote session on how machine learning models are used for adaptive learning.',
+    '',
+    'In the afternoon session, students worked in teams on a hands-on exercise that built a simple text classifier using open datasets.',
+  ].join('\n');
+  const byField = Object.fromEntries(
+    suggestTemplateValues(eventTemplate, [
+      { fileName: 'circular.pdf', text: circular },
+      { fileName: 'notes.docx', text: notes },
+    ]).map((s) => [s.fieldName, s.value])
+  );
+  const resource = Object.entries(byField).find(([k]) => /resource|guest/i.test(k))?.[1] || '';
+  assert.match(resource, /National Institute of Technology Calicut/);
+  const objectives = Object.entries(byField).find(([k]) => /objective/i.test(k))?.[1] || '';
+  assert.equal(objectives.split('\n').length, 2, objectives);
+  assert.doesNotMatch(objectives, /Principal|directed to attend/);
+  const narrative = Object.entries(byField).find(([k]) => /narrative|description|outcome/i.test(k))?.[1] || '';
+  assert.match(narrative, /inaugurated by the Principal/);
+
+  assert.equal(joinWrappedLines('Venue: Hall\nof the college'), 'Venue: Hall of the college');
+  assert.equal(joinWrappedLines('Ends here.\nnext line'), 'Ends here.\nnext line');
 });

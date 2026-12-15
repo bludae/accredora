@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ThinkingLevel } from '@google/genai';
-import { ACCREDORA_AI_MODEL, getGeminiClient } from '@/lib/gemini';
+import { ACCREDORA_AI_MODEL, getGeminiClient, withTimeout } from '@/lib/gemini';
 import { chunkDocumentText, rankChunksHybrid, type EvidenceTextChunk } from '@/lib/ml/chunker';
 
 export const runtime = 'nodejs';
@@ -99,7 +99,7 @@ export async function POST(req: NextRequest) {
         .map((c) => `- **[${c.fileName}]** (${c.department}, match ${Math.round(c.score * 100)}%): ${c.text.slice(0, 260)}...`)
         .join('\n');
       return NextResponse.json({
-        answerMarkdown: `### Local-Only Grounded Evidence Extracts\n\nExternal Gemini synthesis is disabled (Confidential / Local-Only Mode). Below are the highest-matching repository excerpts for *"${question}"*:\n\n${bullets}\n\n> Only retrieved repository files are shown above. Verify missing records before NAAC compilation.`,
+        answerMarkdown: `### Local-Only Grounded Evidence Extracts\n\n${confidentialLocalOnly ? 'Gemini is switched off (Local-Only Mode), so no AI answer was written.' : 'Gemini is not set up on this server (no GEMINI_API_KEY), so no AI answer was written.'} Below are the repository files that best match *"${question}"*:\n\n${bullets}\n\n> Only retrieved repository files are shown above. Verify missing records before NAAC compilation.`,
         citations,
         retrievedChunks: relevantChunks.slice(0, 5),
         method,
@@ -115,7 +115,7 @@ export async function POST(req: NextRequest) {
       .join('\n\n');
 
     const ai = getGeminiClient();
-    const response = await ai.models.generateContent({
+    const response = await withTimeout(ai.models.generateContent({
       model: ACCREDORA_AI_MODEL,
       contents: `QUESTION FROM DON BOSCO COLLEGE IQAC / STAFF:\n${question}\n\nRETRIEVED REPOSITORY EVIDENCE CHUNKS:\n${contextBlock}\n\nSTRICT RULES:\n1. Answer ONLY using facts explicitly stated in the retrieved evidence chunks above.\n2. Cite exact file names in square brackets (e.g., [FileName.pdf]) for every factual claim.\n3. NEVER invent dates, counts, names, MoUs, or achievements not present in the chunks.\n4. Include a final short section titled "**Missing / Unverified Evidence**" explicitly noting anything asked by the user that is not covered by the retrieved chunks.`,
       config: {
@@ -123,7 +123,7 @@ export async function POST(req: NextRequest) {
           'You are the NAAC Evidence Assistant for Don Bosco College, Mampetta, Kozhikode. You operate under strict retrieval-augmented grounding: never hallucinate or fabricate evidence, always cite exact repository file names, and clearly call out missing evidence.',
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
       },
-    });
+    }), 45_000);
 
     const answerMarkdown = (response.text ?? '').trim();
 

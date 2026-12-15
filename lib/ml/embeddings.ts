@@ -9,7 +9,7 @@
  */
 
 import crypto from 'node:crypto';
-import { getGeminiClient } from '@/lib/gemini';
+import { getGeminiClient, withTimeout } from '@/lib/gemini';
 import { TfIdfVectorizer, denseCosineSimilarity, sparseCosineSimilarity } from './tfidf';
 import { tokenize, STOP_WORDS } from './text';
 import type { CriterionMatchSuggestion } from '@/lib/types';
@@ -62,10 +62,10 @@ export async function embedTextsGemini(texts: readonly string[]): Promise<number
         continue;
       }
 
-      const res = await ai.models.embedContent({
+      const res = await withTimeout(ai.models.embedContent({
         model: GEMINI_EMBEDDING_MODEL,
         contents: cleaned,
-      });
+      }), 20_000);
 
       const values = res.embeddings?.[0]?.values;
       if (!Array.isArray(values) || values.length === 0) {
@@ -127,20 +127,69 @@ export async function rankCriteriaForDocument(
     }
   }
 
-  // Automatic TF-IDF cosine fallback (100% local, zero external API calls)
+  // Automatic TF-IDF cosine fallback (100% local, zero external API calls).
+  // TF-IDF over only ~14 short criterion texts is noisy (a seminar circular
+  // that mentions the "auditorium" can look like an infrastructure document),
+  // so the cosine score is blended with how many of the criterion's own
+  // keyword hints appear in the document, a hint in the title/heading counting
+  // three times.
   const vec = new TfIdfVectorizer({ includeBigrams: true, maxFeatures: 3500 });
   const critVectors = vec.fitTransform(criterionTexts);
   const docVector = vec.transformOne(docText);
 
   return criteria
-    .map((c, idx) => ({
-      criterionId: c.id,
-      code: c.code,
-      title: c.title,
-      score: Number(Math.max(0, sparseCosineSimilarity(docVector, critVectors[idx])).toFixed(4)),
-      method: 'tfidf-cosine' as const,
-      why: buildOverlapExplanation(docText, c),
-    }))
+    .map((c, idx) => {
+      const cosine = Math.max(0, sparseCosineSimilarity(docVector, critVectors[idx]));
+      const hints = keywordHintScore(docText, c.keywordHints);
+      return {
+        criterionId: c.id,
+        code: c.code,
+        title: c.title,
+        score: Number((COSINE_WEIGHT * cosine + HINT_WEIGHT * hints).toFixed(4)),
+        method: 'tfidf-cosine' as const,
+        why: buildOverlapExplanation(docText, c),
+      };
+    })
     .sort((a, b) => b.score - a.score)
     .slice(0, topK);
+}
+
+const COSINE_WEIGHT = 0.6;
+const HINT_WEIGHT = 0.4;
+/** The title/heading area: short lines (not paragraphs) among the first few lines. */
+const HEAD_LINES = 5;
+const HEAD_MAX_LINE = 100;
+
+function headingArea(docText: string): string {
+  return docText
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(0, HEAD_LINES)
+    .filter((l) => l.length <= HEAD_MAX_LINE)
+    .join('\n');
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * 0..1 score: how many of a criterion's keyword hints occur in the document
+ * (whole words, any case). A hint in the title/heading area counts three
+ * times, because the heading says what the document is about while the body
+ * also mentions venues and equipment. Four weighted hits is a full match.
+ */
+export function keywordHintScore(docText: string, keywordHints: readonly string[] = []): number {
+  if (!docText || keywordHints.length === 0) return 0;
+  const head = headingArea(docText);
+  let weighted = 0;
+  for (const hint of keywordHints) {
+    const h = hint.trim();
+    if (h.length < 2) continue;
+    const re = new RegExp(`(^|[^A-Za-z0-9])${escapeRegExp(h)}s?(?![A-Za-z0-9])`, 'i');
+    if (re.test(head)) weighted += 3;
+    else if (re.test(docText)) weighted += 1;
+  }
+  return Math.min(1, weighted / 4);
 }

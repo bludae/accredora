@@ -111,6 +111,30 @@ export function extractIndianDates(text: string): { raw: string[]; normalized: s
   };
 }
 
+const CAP_WORD = "[A-Z][A-Za-z0-9&'’.\\-]*";
+const ORG_SUFFIX =
+  '(?:University|Institute|College|CyberPark|Panchayath|Panchayat|Corporation|Council|Mission|Academy|Foundation|Hospital|Centre|Center|Trust|Technologies|Association|Society|Board|Ltd\\.?|Pvt\\.?[ \\t]*Ltd\\.?)';
+// Words of one name are separated by spaces only, so a name never runs into the
+// next line ("University of Calicut\nResource Person"). Two line breaks that PDF
+// wrapping commonly puts inside a name are allowed: after "St." and before "of".
+const ORG_WORD_SEP = '(?:[ \\t]+|(?<=\\bSt\\.)[ \\t]*\\n[ \\t]*)';
+const ORG_OF_SEP = '(?:[ \\t]+|[ \\t]*\\n[ \\t]*)';
+const ORG_RE = new RegExp(
+  `\\b((?:University of ${CAP_WORD}(?:[ \\t]+${CAP_WORD}){0,2})|(?:(?:${CAP_WORD}${ORG_WORD_SEP}){1,5}${ORG_SUFFIX}(?:${ORG_OF_SEP}of[ \\t]+${CAP_WORD}(?:[ \\t]+${CAP_WORD}){0,2})?))`,
+  'g'
+);
+
+/** Drops a name that is only part of a longer name in the list ("Primary Health Centre"). */
+function dropContainedNames(names: string[]): string[] {
+  const clean = names.map((n) => n.replace(/\s+/g, ' ').trim());
+  return clean.filter((name, i) => {
+    const lower = ` ${name.toLowerCase()} `;
+    return !clean.some(
+      (other, j) => j !== i && other.length > name.length && ` ${other.toLowerCase()} `.includes(lower)
+    );
+  });
+}
+
 export function extractEntitiesRuleBased(
   text: string,
   options: NerOptions = {}
@@ -128,7 +152,7 @@ export function extractEntitiesRuleBased(
   // 2. People with academic / honorific prefixes
   const peopleMatches: string[] = [];
   const personRe =
-    /\b(?:Dr\.|Prof\.|Mr\.|Ms\.|Mrs\.|Fr\.|Sr\.|Rev\.|Adv\.)\s+[A-Z][a-zA-Z.]*(?:\s+[A-Z][a-zA-Z.]*){0,2}/g;
+    /\b(?:Dr\.|Prof\.|Mr\.|Ms\.|Mrs\.|Fr\.|Sr\.|Rev\.|Adv\.)\s+[A-Z][a-zA-Z.]*(?:[ \t]+[A-Z][a-zA-Z.]*){0,2}/g;
   for (const m of safeText.matchAll(personRe)) {
     peopleMatches.push(m[0].replace(/[.,;:]+$/, ''));
   }
@@ -166,11 +190,11 @@ export function extractEntitiesRuleBased(
       orgMatches.push(org);
     }
   }
-  const orgRe =
-    /\b((?:University of [A-Z][a-zA-Z ]{2,30})|(?:[A-Z][a-zA-Z0-9& ]{2,35}\s+(?:University|CyberPark|Panchayath|Corporation|Council|Mission|Academy|Institute|Foundation|Hospital|Medical College|Association|Ltd\.?|Pvt\.?\s*Ltd\.?)))\b/g;
-  for (const m of safeText.matchAll(orgRe)) {
-    const val = m[1].trim();
-    if (val.length >= 5) orgMatches.push(val);
+  // Every word before the suffix must be capitalised, so "Affiliated to the University" is not
+  // an organisation but "University of Calicut" and "National Institute of Technology Calicut" are.
+  for (const m of safeText.matchAll(ORG_RE)) {
+    const val = m[1].trim().replace(/^The\s+/, '').replace(/[.,;:]+$/, '');
+    if (val.length >= 5 && !/don bosco/i.test(val)) orgMatches.push(val);
   }
 
   // 6. Event / Programme names
@@ -191,7 +215,7 @@ export function extractEntitiesRuleBased(
     venues: dedupeStrings(venueMatches, 8),
     departments: dedupeStrings(deptMatches, 8),
     people: dedupeStrings(peopleMatches, 12),
-    organisations: dedupeStrings(orgMatches, 8),
+    organisations: dedupeStrings(dropContainedNames(orgMatches), 8),
     events: dedupeStrings(eventMatches, 6),
     source: 'rule-based',
   };

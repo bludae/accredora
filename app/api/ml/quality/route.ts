@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Type, ThinkingLevel } from '@google/genai';
-import { ACCREDORA_AI_MODEL, getGeminiClient } from '@/lib/gemini';
+import { ACCREDORA_AI_MODEL, getGeminiClient, withTimeout } from '@/lib/gemini';
 import { detectDuplicates, type DuplicateCandidateDoc } from '@/lib/ml/duplicates';
 import {
   evaluateEvidenceQualityAnomalies,
@@ -110,7 +110,7 @@ export async function POST(req: NextRequest) {
       if (!confidentialLocalOnly && process.env.GEMINI_API_KEY) {
         try {
           const ai = getGeminiClient();
-          const visionRes = await ai.models.generateContent({
+          const visionRes = await withTimeout(ai.models.generateContent({
             model: ACCREDORA_AI_MODEL,
             contents: [
               {
@@ -133,7 +133,7 @@ export async function POST(req: NextRequest) {
                 required: ['photoType', 'caption'],
               },
             },
-          });
+          }), 30_000);
           const raw = (visionRes.text ?? '').trim();
           if (raw) {
             const parsed = JSON.parse(raw);

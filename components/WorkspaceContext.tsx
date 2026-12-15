@@ -747,15 +747,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       if (firebaseUser && cloudConnected) return;
       const target = users.find((u) => u.id === userId);
       if (!target) return;
+      // AppShell moves the view to the new role's dashboard if the current page is hidden for it.
       setDemoPersonaId(target.id);
-      if (target.role === 'staff' && (activeSection === 'admin-dashboard' || activeSection === 'model-lab' || activeSection === 'insights')) {
-        setActiveSection('staff-dashboard');
-      } else if (target.role === 'admin' && activeSection === 'staff-dashboard') {
-        setActiveSection('admin-dashboard');
-      }
-      notify('info', `Switched active workspace role to ${target.displayName} (${target.role.toUpperCase()}).`);
+      notify('info', `Now viewing as ${target.displayName} (${target.role}).`);
     },
-    [activeSection, cloudConnected, firebaseUser, notify, users]
+    [cloudConnected, firebaseUser, notify, users]
   );
 
   const signInGoogle = useCallback(async () => {
@@ -908,7 +904,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         evId,
         `Uploaded ${newRecord.fileName} (${newRecord.documentClass || 'untyped'}) mapped to ${newRecord.criterionIds.length} NAAC indicator(s) (${newRecord.aiConfidence}% confidence).`
       );
-      notify('success', `"${newRecord.title}" saved to repository and logged in audit trail.`);
+      notify('success', `"${newRecord.title}" saved to the Evidence Library. The IQAC will verify it.`);
       return newRecord;
     },
     [activeRole, cloudConnected, currentUser, firebaseUser, notify, recordAuditEvent]
@@ -966,7 +962,14 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         evidenceId,
         `Marked "${target.title}" as ${status.replace('_', ' ')}${cleanNote ? `: ${cleanNote}` : '.'}`
       );
-      notify('success', `Evidence status updated to ${status.replace('_', ' ')}.`);
+      const statusWords: Record<string, string> = {
+        verified: 'verified',
+        rejected: 'returned to staff for changes',
+        under_review: 'marked as under review',
+        pending: 'marked as pending',
+        archived: 'archived',
+      };
+      notify('success', `"${target.title}" ${statusWords[status] || `marked as ${status.replace('_', ' ')}`}.`);
     },
     [activeRole, cloudConnected, currentUser, evidence, firebaseUser, notify, recordAuditEvent]
   );

@@ -262,8 +262,8 @@ export function DocumentGeneratorView() {
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="NAAC Document & Evidence Generator"
-        description="Generate standardized Don Bosco College DOCX/PDF evidence records from institutional templates, synthesize evidence-cited NAAC narratives, or customize templates."
+        title="Create Report"
+        description="Pick a report type, add the programme's files (circular, notes, attendance), check the suggested values, and download the finished report as Word or PDF."
       />
 
       {/* Mode Tabs */}
@@ -283,7 +283,7 @@ export function DocumentGeneratorView() {
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
-          Template Generator (DOCX + PDF)
+          Event &amp; programme reports
         </button>
         <button
           type="button"
@@ -296,7 +296,7 @@ export function DocumentGeneratorView() {
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
-          AI Narrative Generator
+          NAAC criterion write-up
         </button>
         {can('manage_templates') ? (
           <button
@@ -310,7 +310,7 @@ export function DocumentGeneratorView() {
                 : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
-            Template Builder (Admin)
+            Edit report templates
           </button>
         ) : null}
       </div>

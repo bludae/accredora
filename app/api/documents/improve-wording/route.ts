@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ACCREDORA_AI_MODEL, getGeminiClient } from '@/lib/gemini';
+import { ACCREDORA_AI_MODEL, getGeminiClient, withTimeout } from '@/lib/gemini';
 
 export const runtime = 'nodejs';
 
@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
     }
 
     const ai = getGeminiClient();
-    const response = await ai.models.generateContent({
+    const response = await withTimeout(ai.models.generateContent({
       model: ACCREDORA_AI_MODEL,
       contents: `You are an academic IQAC editor for Don Bosco College, Mampetta, Kozhikode preparing NAAC documentation.
 Improve the clarity, formal institutional tone, and grammar of the following draft for "${templateName}" — section "${fieldLabel}".
@@ -41,7 +41,7 @@ Strict rules:
 
 Original text:
 ${draftText.slice(0, 4000)}`,
-    });
+    }), 30_000);
 
     const improvedText = (response.text || '').trim();
     if (!improvedText) {

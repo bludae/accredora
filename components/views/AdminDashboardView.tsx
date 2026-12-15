@@ -104,26 +104,16 @@ export function AdminDashboardView() {
   return (
     <div className="space-y-8">
       <SectionHeader
-        title="Institutional Accreditation Command"
-        description={`${ACCREDITATION_CYCLE} · ${submission.accreditingBody} · Target filing ${formatShortDate(submission.targetDate)}`}
-        action={
-          <button
-            type="button"
-            onClick={() => setActiveSection('submission')}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-900 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors transition-colors whitespace-nowrap"
-          >
-            <span>Open Submission Prep</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        }
+        title="Dashboard"
+        description={`How ready the college is for ${submission.accreditingBody} (${ACCREDITATION_CYCLE}). Target filing date: ${formatShortDate(submission.targetDate)}.`}
       />
 
       {/* Full-Width 4-Column Structural KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <MetricTile
-          label="Evidence Completeness"
+          label="Evidence complete"
           value={`${readiness.overallCompletenessPct}%`}
-          detail={`${readiness.totalVerified} of ${readiness.totalRequired} required evidence slots verified`}
+          detail={`${readiness.totalVerified} of ${readiness.totalRequired} required records are verified`}
           accent={
             readiness.overallCompletenessPct >= 80
               ? 'emerald'
@@ -133,24 +123,24 @@ export function AdminDashboardView() {
           }
         />
         <MetricTile
-          label="Dossier Readiness Score"
+          label="Overall readiness"
           value={`${readiness.readinessScore}%`}
-          detail={`Weighted across evidence, narratives, and sign-offs`}
+          detail={`Evidence, written sections and final checks together`}
         />
         <MetricTile
-          label="Pending Review Queue"
+          label="Waiting for review"
           value={readiness.pendingReviewCount}
           detail={
             readiness.rejectedCount > 0
-              ? `${readiness.rejectedCount} artifact(s) returned for revision`
-              : 'All returned revisions resolved'
+              ? `${readiness.rejectedCount} file(s) returned to staff for changes`
+              : 'No files are waiting for changes'
           }
           accent={readiness.pendingReviewCount > 0 ? 'amber' : 'emerald'}
         />
         <MetricTile
-          label="Deficient Criteria"
+          label="Criteria behind"
           value={readiness.deficientCriteriaCount}
-          detail={`${criteria.filter((c) => c.status === 'active').length} active criteria across ${standardStats.length} standards`}
+          detail={`Out of ${criteria.filter((c) => c.status === 'active').length} active indicators in ${standardStats.length} NAAC criteria`}
           accent={readiness.deficientCriteriaCount > 0 ? 'red' : 'emerald'}
         />
       </div>
@@ -162,10 +152,10 @@ export function AdminDashboardView() {
           <div className="flex items-center justify-between gap-4 mb-5">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Completeness by Accreditation Standard
+                Progress by NAAC criterion
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Verified evidence coverage percentage per institutional standard
+                Share of required records that are verified
               </p>
             </div>
             <button
@@ -173,7 +163,7 @@ export function AdminDashboardView() {
               onClick={() => setActiveSection('completeness')}
               className="text-xs font-medium text-brand-700 hover:text-brand-900 whitespace-nowrap"
             >
-              Full Gap Matrix
+              See all gaps
             </button>
           </div>
 
@@ -238,26 +228,26 @@ export function AdminDashboardView() {
           <div className="flex items-center justify-between gap-4 mb-4">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Verification Review Queue
+                Waiting for review
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Artifacts awaiting administrative sign-off
+                Uploaded files that need to be verified
               </p>
             </div>
             <button
               type="button"
-              onClick={() => setActiveSection('repository')}
+              onClick={() => setActiveSection(can('review_queue') ? 'review-queue' : 'repository')}
               className="text-xs font-medium text-brand-700 hover:text-brand-900 whitespace-nowrap"
             >
-              View Repository
+              Start reviewing
             </button>
           </div>
 
           {pendingQueue.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center py-8 text-center">
-              <p className="text-sm font-medium text-slate-900">Review queue is clear</p>
+              <p className="text-sm font-medium text-slate-900">Nothing to review</p>
               <p className="mt-1 text-xs text-slate-500 max-w-xs">
-                All submitted evidence artifacts have been verified or returned for revision.
+                Every uploaded file has been verified or returned to staff.
               </p>
             </div>
           ) : (
@@ -319,19 +309,19 @@ export function AdminDashboardView() {
           <div className="mt-5 pt-4 border-t border-slate-200">
             <div className="flex items-center justify-between gap-2 mb-2.5">
               <h3 className="text-xs font-semibold text-slate-900">
-                Returned for Revision ({rejectedQueue.length})
+                Returned to staff ({rejectedQueue.length})
               </h3>
               <button
                 type="button"
                 onClick={() => setActiveSection('repository')}
                 className="text-xs text-slate-500 hover:text-slate-900 whitespace-nowrap"
               >
-                Inspect All
+                See all
               </button>
             </div>
             {rejectedQueue.length === 0 ? (
               <p className="text-xs text-slate-500">
-                No artifacts currently awaiting departmental rework.
+                No files are waiting for changes.
               </p>
             ) : (
               <ul className="space-y-2.5">
@@ -354,10 +344,10 @@ export function AdminDashboardView() {
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Recent Activity Audit Log
+              Recent activity
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Immutable record of institutional uploads, verifications, and governance updates
+              The latest uploads, verifications and changes
             </p>
           </div>
           <button
@@ -365,7 +355,7 @@ export function AdminDashboardView() {
             onClick={() => setActiveSection('audit-rbac')}
             className="text-xs font-medium text-brand-700 hover:text-brand-900 whitespace-nowrap"
           >
-            Inspect Full Audit Log
+            Full audit log
           </button>
         </div>
 
@@ -380,7 +370,7 @@ export function AdminDashboardView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 text-sm">
-              {auditLogs.slice(0, 6).map((log) => (
+              {auditLogs.slice(0, 5).map((log) => (
                 <tr key={log.id} className="hover:bg-slate-50/80 transition-colors">
                   <td className="py-3 px-6 font-mono text-xs text-slate-500 whitespace-nowrap tabular-nums">
                     {formatDateTime(log.createdAt)}

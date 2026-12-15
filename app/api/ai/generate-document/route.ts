@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ACCREDORA_AI_MODEL, getGeminiClient } from '@/lib/gemini';
+import { ACCREDORA_AI_MODEL, describeGeminiError, getGeminiClient, withTimeout } from '@/lib/gemini';
 import {
   NARRATIVE_TYPE_LABELS,
   buildLocalNarrative,
@@ -95,16 +95,19 @@ export async function POST(req: NextRequest) {
       try {
         const ai = getGeminiClient();
         const { systemInstruction, prompt } = buildNarrativePrompt(request, citable);
-        const response = await ai.models.generateContent({
-          model: ACCREDORA_AI_MODEL,
-          contents: prompt,
-          config: { systemInstruction, temperature: 0.3 },
-        });
+        const response = await withTimeout(
+          ai.models.generateContent({
+            model: ACCREDORA_AI_MODEL,
+            contents: prompt,
+            config: { systemInstruction, temperature: 0.3 },
+          }),
+          90_000
+        );
         draft = (response.text ?? '').trim();
         if (draft) engine = 'gemini';
         else notice = 'Gemini returned an empty draft, so a local draft was written instead.';
       } catch (err) {
-        notice = `Gemini was unavailable (${err instanceof Error ? err.message.slice(0, 160) : 'unknown error'}), so a local draft was written instead.`;
+        notice = `Gemini was unavailable (${describeGeminiError(err)}), so a local draft was written instead.`;
       }
     }
 

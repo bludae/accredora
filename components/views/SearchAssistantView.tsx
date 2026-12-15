@@ -168,8 +168,8 @@ export function SearchAssistantView() {
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="Semantic Search & NAAC Evidence Assistant"
-        description="Search institutional evidence by meaning across Don Bosco College files, or query the RAG assistant strictly grounded in uploaded evidence with exact file citations."
+        title="Search & Ask"
+        description="Find evidence by meaning, not just exact words, or ask a question. Answers only use uploaded files and name the file for every fact."
       />
 
       {/* Tab Bar */}

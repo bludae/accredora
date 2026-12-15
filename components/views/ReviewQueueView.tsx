@@ -166,17 +166,17 @@ export function ReviewQueueView() {
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="IQAC Review Queue & Model Feedback Loop"
-        description="Review low-confidence predictions, LLM fallbacks, and quality warnings. Every reviewer correction is saved as a labelled training sample for retraining in Model Lab."
+        title="Review & Verify"
+        description="Files the system was unsure about or that have quality warnings. Verify them or return them to staff. Your corrections are saved as training data for the ML models."
         action={
           can('manage_ml_models') ? (
             <button
               type="button"
               onClick={() => setActiveSection('model-lab')}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium btn-primary rounded-md whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-900 bg-white border border-slate-300 rounded-md shadow-xs hover:bg-slate-50 hover:border-slate-400 transition-colors whitespace-nowrap"
             >
               <FlaskConical className="w-4 h-4" />
-              <span>Open Model Lab &amp; Retrain</span>
+              <span>Retrain the models</span>
             </button>
           ) : undefined
         }
@@ -185,31 +185,31 @@ export function ReviewQueueView() {
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <MetricTile
-          label="Items Needing Review"
+          label="Waiting for review"
           value={flaggedItems.length}
-          detail={`Confidence threshold ${thresholdPct}% · Pending or flagged`}
+          detail={`New uploads, plus files the AI was under ${thresholdPct}% sure about`}
           accent={flaggedItems.length > 0 ? 'amber' : 'emerald'}
         />
         <MetricTile
-          label="Low Confidence / Fallback"
+          label="AI was unsure"
           value={flaggedItems.filter((i) => i.isLowConf || i.isFallback).length}
-          detail="Best candidates to improve scratch ML accuracy"
+          detail="Correcting these helps the ML models most"
         />
         <MetricTile
-          label="Reviewer Training Samples"
+          label="Your corrections saved"
           value={reviewerSampleCount}
-          detail="Saved from IQAC corrections for next retraining"
+          detail="Used as training data the next time the models are retrained"
           accent="emerald"
         />
         <MetricTile
-          label="Latest Retrain Accuracy"
+          label="Model accuracy after retraining"
           value={
             latestMetrics ? `${(latestMetrics.accuracy * 100).toFixed(1)}%` : 'Not retrained yet'
           }
           detail={
             prevMetrics && latestMetrics
               ? `Before: ${(prevMetrics.accuracy * 100).toFixed(1)}% · Macro-F1: ${(latestMetrics.macroF1 * 100).toFixed(1)}%`
-              : 'Train in Model Lab to track before vs after delta'
+              : 'Retrain in ML Model Lab to compare before and after'
           }
         />
       </div>
@@ -218,7 +218,7 @@ export function ReviewQueueView() {
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 mr-1">
           <Filter className="w-3.5 h-3.5" />
-          <span>Queue Filter:</span>
+          <span>Show:</span>
         </span>
         {(
           [
@@ -254,7 +254,7 @@ export function ReviewQueueView() {
         <EmptyState
           title="Review queue is clear"
           description="No evidence items currently match this review filter. New low-confidence predictions or flagged uploads will appear here automatically."
-          actionLabel="Show All Queue Items"
+          actionLabel="Show all"
           onAction={() => setFilter('all')}
         />
       ) : (
@@ -263,7 +263,7 @@ export function ReviewQueueView() {
           <aside className="lg:col-span-5 card overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200">
               <h2 className="text-sm font-semibold text-slate-900">
-                Queue Items ({filteredItems.length})
+                Files to review ({filteredItems.length})
               </h2>
             </div>
             <ul className="divide-y divide-slate-200 max-h-[640px] overflow-y-auto">
@@ -326,7 +326,7 @@ export function ReviewQueueView() {
               <div className="bg-amber-50/70 border border-amber-200 rounded-md p-3.5 text-xs text-amber-950 space-y-1">
                 <p className="font-semibold flex items-center gap-1.5">
                   <ShieldAlert className="w-3.5 h-3.5 text-amber-700" />
-                  <span>Why this artifact is in the Review Queue</span>
+                  <span>Why this file is here</span>
                 </p>
                 <ul className="list-disc pl-5 space-y-0.5">
                   {selectedEntry?.reasons.map((r) => (
@@ -425,7 +425,7 @@ export function ReviewQueueView() {
                     htmlFor="rq-class"
                     className="block text-xs font-medium text-slate-700 mb-1"
                   >
-                    Verified Document Class (Added to Scratch ML Training Set)
+                    Correct document type (saved as ML training data)
                   </label>
                   <select
                     id="rq-class"
@@ -479,7 +479,7 @@ export function ReviewQueueView() {
                     htmlFor="rq-note"
                     className="block text-xs font-medium text-slate-700 mb-1"
                   >
-                    IQAC Reviewer Note
+                    Note for the staff member
                   </label>
                   <textarea
                     id="rq-note"
@@ -493,7 +493,7 @@ export function ReviewQueueView() {
                       }
                       setDraftNote(e.target.value);
                     }}
-                    placeholder="Optional rationale for classification correction or verification..."
+                    placeholder="Optional. Say what is wrong or what to change, e.g. 'Attach the signed attendance sheet.'"
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
                   />
                 </div>
@@ -505,7 +505,7 @@ export function ReviewQueueView() {
                     className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium btn-primary rounded-md disabled:opacity-50"
                   >
                     <Save className="w-3.5 h-3.5" />
-                    <span>Save Correction &amp; Add to Training Set</span>
+                    <span>Save correction</span>
                   </button>
 
                   {can('approve_evidence') && activeEv.status !== 'verified' ? (
@@ -521,7 +521,7 @@ export function ReviewQueueView() {
                       className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-emerald-700 rounded-md hover:bg-emerald-800"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Verify Evidence</span>
+                      <span>Verify</span>
                     </button>
                   ) : null}
 
@@ -538,7 +538,7 @@ export function ReviewQueueView() {
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-red-700 bg-white border border-red-200 rounded-md hover:bg-red-50"
                     >
                       <ClipboardCheck className="w-3.5 h-3.5" />
-                      <span>Return for Revision</span>
+                      <span>Return to staff</span>
                     </button>
                   ) : null}
                 </div>

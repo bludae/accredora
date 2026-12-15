@@ -247,8 +247,8 @@ export function CriteriaManagementView() {
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="NAAC Criteria & Indicator Management"
-        description="Configure Don Bosco College, Mampetta NAAC criteria, evidence quotas, keyword hints for semantic mapping, and department ownership."
+        title="Criteria Setup"
+        description="Add or edit NAAC indicators: how many records each needs, who is responsible, its due date, and keywords that help match uploads to it."
         action={
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -778,11 +778,11 @@ export function CriteriaManagementView() {
                         {criterion.standardId} · {criterion.code}
                       </span>
                       <span className="font-medium text-slate-900">{criterion.title}</span>
-                      {criterion.isPlaceholder ? (
-                        <span className="text-[11px] font-mono text-amber-800">Placeholder</span>
-                      ) : null}
                     </div>
-                    <p className="mt-1 text-xs text-slate-500 line-clamp-2 leading-relaxed">
+                    <p
+                      className="mt-1 text-xs text-slate-500 line-clamp-1 leading-relaxed"
+                      title={criterion.description}
+                    >
                       {criterion.description}
                     </p>
                     {criterion.keywordHints && criterion.keywordHints.length > 0 ? (
