@@ -203,7 +203,19 @@ function MenuItem({
 
 /** Shown in place of a page the current role may not open. */
 function NotForYourRole({ page }: { page: PageEntry }) {
-  const { activeRole } = useWorkspace();
+  return (
+    <Suspense fallback={null}>
+      <NotForYourRoleUnlessSwitching page={page} />
+    </Suspense>
+  );
+}
+
+function NotForYourRoleUnlessSwitching({ page }: { page: PageEntry }) {
+  const { activeRole, cloudConnected } = useWorkspace();
+  // A link like /review?as=reviewer switches the demo role a moment after the page
+  // opens; show nothing in that moment instead of flashing the notice.
+  const as = useSearchParams().get('as');
+  if (!cloudConnected && as && (page.roles as string[]).includes(as)) return null;
   const who = page.roles.map((r) => ROLE_LABELS[r]).join(' or ');
   return (
     <div className="mx-auto max-w-md py-16 text-center">
