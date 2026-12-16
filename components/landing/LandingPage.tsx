@@ -601,13 +601,13 @@ function FinalCta() {
           </p>
           <div className="relative mt-8 flex flex-wrap justify-center gap-3">
             <Link
-              href="/dashboard?as=staff"
+              href="/create?as=staff"
               className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 font-semibold text-brand-700 shadow-lift hover:bg-brand-50"
             >
               <FilePlus2 className="h-4 w-4" aria-hidden /> Create a report
             </Link>
             <Link
-              href="/dashboard?as=reviewer"
+              href="/review?as=reviewer"
               className="inline-flex items-center gap-2 rounded-xl border border-white/30 px-5 py-3 font-semibold text-white hover:bg-white/10"
             >
               <ClipboardCheck className="h-4 w-4" aria-hidden /> Review reports
