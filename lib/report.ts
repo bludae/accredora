@@ -42,6 +42,23 @@ export function splitListItems(text: string): string[] {
     .filter(Boolean);
 }
 
+const LIST_MARKER = /^\s*(?:[-*•▪◦·]|\d{1,2}[.)]|[a-z][.)]|\(\d{1,2}\))\s+/i;
+
+/**
+ * List items from a file's text. PDFs wrap long items onto the next line, so when the
+ * list uses numbers or bullets, a line without one belongs to the item above it.
+ */
+export function joinWrappedListLines(lines: string[]): string[] {
+  const clean = lines.map((l) => l.trim()).filter(Boolean);
+  if (!clean.some((l) => LIST_MARKER.test(l))) return splitListItems(clean.join('\n'));
+  const items: string[] = [];
+  for (const line of clean) {
+    if (LIST_MARKER.test(line) || items.length === 0) items.push(line.replace(LIST_MARKER, '').trim());
+    else items[items.length - 1] = `${items[items.length - 1]} ${line}`;
+  }
+  return items.map((i) => i.replace(/\s+/g, ' ').trim()).filter(Boolean);
+}
+
 /** Shows ISO dates (YYYY-MM-DD from date inputs) as DD/MM/YYYY. */
 export function formatFieldValue(field: Pick<TemplateField, 'type'>, raw: unknown): string {
   const value = String(raw ?? '').trim();
@@ -123,13 +140,29 @@ export function parseReportText(template: EvidenceTemplate, text: string): Repor
   });
   starts.sort((a, b) => a.line - b.line);
 
+  // Lines that repeat on every page (letterhead, footer) and headings that end the last
+  // section ("Photographs:", "Annexures") are not part of any section's text.
+  const pageFurniture = new Set(
+    [
+      template.headerTitle,
+      ...splitPipes(template.headerSubtitle),
+      ...splitPipes(template.footerText).flatMap((part) => part.split(';')),
+    ].map((x) => x.trim().toLowerCase())
+  );
+  const STOP = /^\s*(photographs?|photos|annexures?|signature|coordinator\s+signature)\b[^a-z]*$/i;
+
   starts.forEach((s, k) => {
-    const end = k + 1 < starts.length ? starts[k + 1].line : lines.length;
-    const body = lines.slice(s.line + 1, end).map((l) => l.trim());
+    let end = k + 1 < starts.length ? starts[k + 1].line : lines.length;
+    const stop = lines.findIndex((l, i) => i > s.line && i < end && STOP.test(l));
+    if (stop >= 0) end = stop;
+    const body = lines
+      .slice(s.line + 1, end)
+      .map((l) => l.trim())
+      .filter((l) => !pageFurniture.has(l.toLowerCase()));
     if (s.field.format === 'paragraph' || !s.field.format) {
       values[s.field.name] = body.filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
     } else {
-      values[s.field.name] = splitListItems(body.join('\n')).join('\n');
+      values[s.field.name] = joinWrappedListLines(body).join('\n');
     }
   });
 
@@ -137,15 +170,21 @@ export function parseReportText(template: EvidenceTemplate, text: string): Repor
   const title = titleField(template);
   if (title) {
     const heading = reportHeading(template);
+    const footerLines = splitPipes(template.footerText).flatMap((part) => part.split(';'));
     const letterhead = new Set(
-      [template.headerTitle, ...splitPipes(template.headerSubtitle)].map((s) => s.trim().toLowerCase())
+      [template.headerTitle, ...splitPipes(template.headerSubtitle), ...footerLines].map((s) => s.trim().toLowerCase())
     );
     const firstSection = starts.length ? starts[0].line : lines.length;
-    const headingLine = lines.findIndex((l) => l.trim().toUpperCase() === heading);
+    let headingLine = lines.findIndex((l) => l.trim().toUpperCase() === heading);
+    if (headingLine < 0 || headingLine >= firstSection) {
+      headingLine = lines.findIndex((l, i) => i < firstSection && /^\s*report\s+(of|on)\b/i.test(l));
+    }
     let found = '';
     for (let i = headingLine >= 0 ? headingLine + 1 : 0; i < firstSection; i++) {
       const l = lines[i].trim();
-      if (!l || letterhead.has(l.toLowerCase()) || /^report of/i.test(l) || l.includes(':')) continue;
+      if (!l || letterhead.has(l.toLowerCase()) || /^report\s+(of|on)\b/i.test(l) || l.includes(':')) continue;
+      // Contact details (phone numbers, web sites, e-mail, PIN codes) are never the title.
+      if (/\d{6,}|\d{3,5}-\d{5,}|www\.|https?:|@|\b\d{3}\s?\d{3}\b/i.test(l)) continue;
       if (l.length > 140) break;
       found = l;
       break;

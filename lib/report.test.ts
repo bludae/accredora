@@ -85,3 +85,41 @@ test('the prompt marks file text as data and lists the section rules', () => {
   assert.match(prompt, /objectives \| Objectives \| a list/);
   assert.match(prompt, /<file name="a.pdf">/);
 });
+
+test('text read from a generated PDF: footer before the title, wrapped list lines, renamed heading', () => {
+  const pdfText = `DON BOSCO COLLEGE
+MAMPETTA, MUKKOM, CALICUT 673 602
+ACCREDITED BY NAAC WITH B++
+9605156418
+0495-2297297
+www.dbcmampetta.ac.in
+dbcofficemampetta@gmail.com
+Mampetta, Mukkom
+Kozhikode - 673 602
+REPORT OF THE EVENT
+Digital Poster Making Competition
+Objectives:
+1.   The aim of the competition is to create awareness about HIV/AIDS prevention and to
+encourage creativity through digital design.
+Description
+The Red Ribbon Club organised a competition on 24 November 2026.
+Outcomes:
+-   Students designed posters on HIV/AIDS awareness, empathy and ending
+stigma.
+-   Participants gained awareness.
+DON BOSCO COLLEGE
+MAMPETTA, MUKKOM, CALICUT 673 602
+9605156418
+Kozhikode - 673 602
+Photographs:`;
+  for (const heading of ['REPORT OF THE EVENT', 'REPORT OF THE PROGRAMME']) {
+    const v = parseReportText({ ...tpl, reportHeading: heading }, pdfText);
+    assert.equal(v.eventTitle, 'Digital Poster Making Competition', heading);
+    assert.equal(splitListItems(v.objectives).length, 1);
+    assert.match(v.objectives, /prevention and to encourage creativity/);
+    assert.deepEqual(splitListItems(v.outcomes), [
+      'Students designed posters on HIV/AIDS awareness, empathy and ending stigma.',
+      'Participants gained awareness.',
+    ]);
+  }
+});
