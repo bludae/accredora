@@ -23,6 +23,10 @@ export const RBAC_MATRIX: Record<UserRole, Record<PermissionAction, boolean>> = 
     finalize_documents: true,
     lock_submission: true,
     view_audit_logs: true,
+    manage_ml_models: true,
+    view_insights: true,
+    manage_templates: true,
+    review_queue: true,
   },
   staff: {
     view_admin_dashboard: false,
@@ -36,11 +40,15 @@ export const RBAC_MATRIX: Record<UserRole, Record<PermissionAction, boolean>> = 
     finalize_documents: false,
     lock_submission: false,
     view_audit_logs: true,
+    manage_ml_models: false,
+    view_insights: false,
+    manage_templates: false,
+    review_queue: false,
   },
   reviewer: {
     view_admin_dashboard: true,
     manage_criteria: false,
-    approve_evidence: false,
+    approve_evidence: true,
     upload_evidence: false,
     edit_own_evidence: false,
     delete_any_evidence: false,
@@ -49,6 +57,10 @@ export const RBAC_MATRIX: Record<UserRole, Record<PermissionAction, boolean>> = 
     finalize_documents: false,
     lock_submission: false,
     view_audit_logs: true,
+    manage_ml_models: false,
+    view_insights: true,
+    manage_templates: false,
+    review_queue: true,
   },
 };
 
@@ -169,6 +181,8 @@ export function computeOverallReadiness(
   pendingReviewCount: number;
   rejectedCount: number;
   deficientCriteriaCount: number;
+  unresolvedDuplicatesCount: number;
+  unresolvedAnomaliesCount: number;
   auditChecks: SubmissionAuditCheck[];
 } {
   const activeCriteria = criteria.filter((c) => c.status === 'active');
@@ -188,6 +202,20 @@ export function computeOverallReadiness(
   const rejectedCount = evidenceList.filter((item) => item.status === 'rejected').length;
   const deficientCriteriaCount = criterionStats.filter((c) => c.complianceState === 'deficient').length;
 
+  const unresolvedDuplicatesCount = evidenceList.filter(
+    (item) =>
+      item.status !== 'archived' &&
+      item.qualityFlags?.isDuplicate &&
+      (!item.qualityFlags.duplicateResolution || item.qualityFlags.duplicateResolution === 'unresolved')
+  ).length;
+
+  const unresolvedAnomaliesCount = evidenceList.filter(
+    (item) =>
+      item.status !== 'archived' &&
+      item.qualityFlags?.isAnomaly &&
+      !item.qualityFlags.anomalyAcknowledged
+  ).length;
+
   const standards = computeStandardCompleteness(criteria, evidenceList);
   const standardsWithNarratives = new Set(generatedDocs.map((doc) => doc.standardId));
   const narrativesCovered = standards.filter((s) => standardsWithNarratives.has(s.standardId)).length;
@@ -206,50 +234,72 @@ export function computeOverallReadiness(
   const auditChecks: SubmissionAuditCheck[] = [
     {
       id: 'chk-evidence-threshold',
-      label: 'Verified Evidence Threshold (>= 80%)',
+      label: 'At least 80% of required records verified',
       category: 'Evidence Coverage',
       passed: overallCompletenessPct >= 80,
       severity: 'blocker',
-      detail: `${totalVerified} of ${totalRequired} required evidence slots verified (${overallCompletenessPct}%).`,
+      detail: `${totalVerified} of ${totalRequired} required records are verified (${overallCompletenessPct}%).`,
     },
     {
       id: 'chk-zero-deficient',
-      label: 'No Deficient Accreditation Criteria',
+      label: 'Every indicator has some evidence',
       category: 'Gap Analysis',
       passed: deficientCriteriaCount === 0,
       severity: 'blocker',
       detail:
         deficientCriteriaCount === 0
-          ? 'Every active criterion has verified or in-review artifacts.'
-          : `${deficientCriteriaCount} active criteria have zero linked evidence.`,
+          ? 'Every active NAAC indicator has a verified file or one in review.'
+          : `${deficientCriteriaCount} indicator(s) have no files yet (see Progress & Gaps).`,
+    },
+    {
+      id: 'chk-duplicates',
+      label: 'No unresolved duplicate files',
+      category: 'Data Quality',
+      passed: unresolvedDuplicatesCount === 0,
+      severity: 'blocker',
+      detail:
+        unresolvedDuplicatesCount === 0
+          ? 'No unresolved duplicate files detected in repository.'
+          : `${unresolvedDuplicatesCount} artifact(s) have unresolved duplicate warnings.`,
     },
     {
       id: 'chk-pending-queue',
-      label: 'Review Queue Cleared',
+      label: 'No files waiting for review',
       category: 'Governance Sign-Off',
       passed: pendingReviewCount === 0,
       severity: 'warning',
       detail:
         pendingReviewCount === 0
-          ? 'All uploaded evidence has been reviewed.'
-          : `${pendingReviewCount} artifacts await administrative verification.`,
+          ? 'All uploaded evidence has been verified or resolved.'
+          : `${pendingReviewCount} file(s) are waiting in Review & Verify.`,
+    },
+    {
+      id: 'chk-anomalies',
+      label: 'Odd dates and other warnings checked',
+      category: 'Data Quality',
+      passed: unresolvedAnomaliesCount === 0,
+      severity: 'warning',
+      detail:
+        unresolvedAnomaliesCount === 0
+          ? 'All date, text-length, and metadata anomalies have been reviewed.'
+          : `${unresolvedAnomaliesCount} artifact(s) have unacknowledged quality anomaly warnings.`,
     },
     {
       id: 'chk-narratives',
-      label: 'Self-Assessment Narratives Drafted',
+      label: 'Written sections for most criteria',
       category: 'Documentation',
       passed: narrativesCovered >= Math.max(1, Math.ceil(standards.length * 0.6)),
       severity: 'warning',
-      detail: `${narrativesCovered} of ${standards.length} standards have linked narrative drafts.`,
+      detail: `${narrativesCovered} of ${standards.length} NAAC criteria have a write-up (Create Report → NAAC criterion write-up).`,
     },
     {
       id: 'chk-dossier-manifest',
-      label: 'Submission Dossier Manifest Populated',
+      label: 'Package has files in it',
       category: 'Filing Package',
       passed: Boolean(submission && submission.includedDocumentIds.length > 0),
       severity: 'blocker',
       detail: submission
-        ? `${submission.includedDocumentIds.length} verified records bundled for ${submission.accreditingBody}.`
+        ? `${submission.includedDocumentIds.length} verified records prepared for ${submission.accreditingBody}.`
         : 'No active submission package configured.',
     },
   ];
@@ -262,6 +312,8 @@ export function computeOverallReadiness(
     pendingReviewCount,
     rejectedCount,
     deficientCriteriaCount,
+    unresolvedDuplicatesCount,
+    unresolvedAnomaliesCount,
     auditChecks,
   };
 }
@@ -297,7 +349,7 @@ export function validateEvidenceInput(input: {
     errors.summary = 'Evidence summary must be between 10 and 2,500 characters.';
   }
   if (input.criterionIds.length === 0) {
-    errors.criterionIds = 'Select at least one accreditation criterion (or run AI Classification).';
+    errors.criterionIds = 'Select at least one NAAC criterion/indicator (or run AI Classification).';
   }
   if (input.criterionIds.length > 20) {
     errors.criterionIds = 'An evidence record can link to at most 20 criteria.';
@@ -323,19 +375,19 @@ export function validateCriterionInput(input: {
   const department = input.department.trim();
 
   if (code.length < 2 || code.length > 32) {
-    errors.code = 'Criterion code must be 2 to 32 characters (e.g., CR-3.4).';
+    errors.code = 'Indicator code must be 2 to 32 characters (e.g., 1.1 or C3.2).';
   }
   if (!/^[a-zA-Z0-9_\-]+$/.test(input.standardId.trim())) {
-    errors.standardId = 'Standard ID must contain only letters, numbers, hyphens, or underscores.';
+    errors.standardId = 'Criterion Group ID must contain only letters, numbers, hyphens, or underscores (e.g., C1).';
   }
   if (input.standardTitle.trim().length < 2 || input.standardTitle.trim().length > 160) {
-    errors.standardTitle = 'Standard title is required (2–160 chars).';
+    errors.standardTitle = 'Criterion group title is required (2–160 chars).';
   }
   if (title.length < 3 || title.length > 200) {
-    errors.title = 'Criterion title must be 3 to 200 characters.';
+    errors.title = 'Indicator title must be 3 to 200 characters.';
   }
   if (description.length < 5 || description.length > 1500) {
-    errors.description = 'Criterion description must be 5 to 1,500 characters.';
+    errors.description = 'Indicator description must be 5 to 1,500 characters.';
   }
   if (department.length < 2 || department.length > 120) {
     errors.department = 'Department is required (2–120 chars).';
@@ -348,4 +400,179 @@ export function validateCriterionInput(input: {
   }
 
   return { valid: Object.keys(errors).length === 0, errors };
+}
+
+/**
+ * Serializes accreditation criteria into RFC-4180 CSV format for IQAC coordinator backup & sharing.
+ */
+export function criteriaToCsv(criteria: AccreditationCriterion[]): string {
+  const headers = [
+    'code',
+    'standardId',
+    'standardTitle',
+    'title',
+    'description',
+    'department',
+    'requiredCount',
+    'dueDate',
+    'keywordHints',
+    'isPlaceholder',
+  ];
+  const escapeCell = (val: string) => `"${val.replace(/"/g, '""')}"`;
+  const rows = criteria.map((c) =>
+    [
+      c.code,
+      c.standardId,
+      c.standardTitle,
+      c.title,
+      c.description,
+      c.department,
+      String(c.requiredCount),
+      c.dueDate,
+      (c.keywordHints || []).join('; '),
+      c.isPlaceholder ? 'true' : 'false',
+    ]
+      .map(escapeCell)
+      .join(',')
+  );
+  return [headers.join(','), ...rows].join('\n');
+}
+
+/**
+ * Parses a single RFC-4180 CSV line supporting quoted fields and escaped double quotes.
+ */
+function parseCsvLine(line: string): string[] {
+  const result: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"' && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        current += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      result.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  result.push(current.trim());
+  return result;
+}
+
+export interface ParsedCriterionRow {
+  code: string;
+  standardId: string;
+  standardTitle: string;
+  title: string;
+  description: string;
+  department: string;
+  requiredCount: number;
+  dueDate: string;
+  keywordHints: string[];
+  isPlaceholder: boolean;
+}
+
+/**
+ * Parses coordinator-uploaded NAAC criteria CSV into validated row objects.
+ */
+export function parseCriteriaCsv(csvText: string): {
+  rows: ParsedCriterionRow[];
+  errors: string[];
+} {
+  const lines = csvText
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .split('\n')
+    .filter((l) => l.trim().length > 0);
+
+  if (lines.length < 2) {
+    return { rows: [], errors: ['CSV must contain a header row and at least one criterion row.'] };
+  }
+
+  const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase().trim());
+  const idx = (name: string) => headers.indexOf(name.toLowerCase());
+
+  const codeIdx = idx('code');
+  const stdIdIdx = idx('standardid');
+  const stdTitleIdx = idx('standardtitle');
+  const titleIdx = idx('title');
+  const descIdx = idx('description');
+  const deptIdx = idx('department');
+  const reqIdx = idx('requiredcount');
+  const dueIdx = idx('duedate');
+  const hintsIdx = idx('keywordhints');
+  const placeholderIdx = idx('isplaceholder');
+
+  if (codeIdx === -1 || stdIdIdx === -1 || titleIdx === -1) {
+    return {
+      rows: [],
+      errors: [
+        'Missing required CSV columns. Expected at minimum: code, standardId, standardTitle, title, description, department, requiredCount, dueDate.',
+      ],
+    };
+  }
+
+  const rows: ParsedCriterionRow[] = [];
+  const errors: string[] = [];
+
+  for (let i = 1; i < lines.length; i++) {
+    const cells = parseCsvLine(lines[i]);
+    const code = (cells[codeIdx] || '').trim();
+    const standardId = sanitizeId(cells[stdIdIdx] || 'C1');
+    const standardTitle = (stdTitleIdx >= 0 ? cells[stdTitleIdx] : '') || `Criterion ${standardId}`;
+    const title = (cells[titleIdx] || '').trim();
+    const description =
+      (descIdx >= 0 ? cells[descIdx] : '') || `${title} — institutional NAAC evidence indicator.`;
+    const department = (deptIdx >= 0 ? cells[deptIdx] : '') || 'IQAC';
+    const requiredCount = Math.max(1, Math.min(50, Number.parseInt(cells[reqIdx] || '2', 10) || 2));
+    const dueDate = (dueIdx >= 0 ? cells[dueIdx] : '') || '2027-02-28';
+    const rawHints = hintsIdx >= 0 ? cells[hintsIdx] || '' : '';
+    const keywordHints = rawHints
+      .split(/[;|]/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 25);
+    const isPlaceholder =
+      placeholderIdx >= 0 ? (cells[placeholderIdx] || '').toLowerCase() === 'true' : false;
+
+    const validation = validateCriterionInput({
+      code,
+      standardId,
+      standardTitle,
+      title,
+      description,
+      department,
+      requiredCount,
+      dueDate,
+    });
+
+    if (!validation.valid) {
+      errors.push(`Row ${i + 1} (${code || 'unnamed'}): ${Object.values(validation.errors).join(' ')}`);
+    } else {
+      rows.push({
+        code,
+        standardId,
+        standardTitle,
+        title,
+        description,
+        department,
+        requiredCount,
+        dueDate,
+        keywordHints,
+        isPlaceholder,
+      });
+    }
+  }
+
+  return { rows, errors };
 }

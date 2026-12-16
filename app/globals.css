@@ -6,7 +6,105 @@
   --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
 }
 
+/*
+ * ACCREDORA colour system (matches the project deck).
+ * - brand-*  : indigo-violet primary (#6257D9 = brand-600). Use for primary
+ *              buttons, links, active states and focus rings.
+ * - slate-*  : Tailwind's grey scale, re-tinted toward the deck's navy ink so
+ *              every existing text/border class picks up the brand mood.
+ * - emerald-*: verified / success states, tuned to the deck's teal-green.
+ */
+@theme {
+  --color-brand-50: #f3f2fd;
+  --color-brand-100: #e7e5fb;
+  --color-brand-200: #c9c4f3;
+  --color-brand-300: #a9a1ec;
+  --color-brand-400: #8a80e4;
+  --color-brand-500: #7268dd;
+  --color-brand-600: #6257d9;
+  --color-brand-700: #5046c0;
+  --color-brand-800: #40389a;
+  --color-brand-900: #322c78;
+  --color-brand-950: #1e1a4a;
+
+  --color-slate-50: #f6f7fb;
+  --color-slate-100: #eef0f6;
+  --color-slate-200: #dbdfeb;
+  --color-slate-300: #c3c8d8;
+  --color-slate-400: #8f96aa;
+  --color-slate-500: #6b7287;
+  --color-slate-600: #5b6378;
+  --color-slate-700: #3e4559;
+  --color-slate-800: #262c40;
+  --color-slate-900: #151a2d;
+  --color-slate-950: #0d1020;
+
+  --color-emerald-50: #eaf7f3;
+  --color-emerald-100: #cdeee4;
+  --color-emerald-200: #9cdcc8;
+  --color-emerald-300: #63c3a8;
+  --color-emerald-400: #33a68a;
+  --color-emerald-500: #1c9279;
+  --color-emerald-600: #16826f;
+  --color-emerald-700: #126b5c;
+  --color-emerald-800: #10564b;
+  --color-emerald-900: #0d463e;
+  --color-emerald-950: #062823;
+
+  --shadow-card: 0 1px 2px rgb(21 26 45 / 0.04), 0 1px 1px rgb(21 26 45 / 0.03);
+  --shadow-lift: 0 6px 20px -6px rgb(21 26 45 / 0.12), 0 2px 6px -2px rgb(21 26 45 / 0.06);
+  --shadow-brand: 0 1px 2px rgb(50 44 120 / 0.25), 0 4px 12px -4px rgb(98 87 217 / 0.45);
+
+  --animate-view-in: view-in 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+
+  @keyframes view-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
 @layer base {
+  body {
+    background-color: var(--color-slate-50);
+    background-image:
+      radial-gradient(1100px 420px at 85% -120px, rgb(98 87 217 / 0.07), transparent 70%),
+      radial-gradient(800px 360px at -10% -80px, rgb(22 130 111 / 0.045), transparent 70%);
+    background-attachment: fixed;
+  }
+
+  ::selection {
+    background-color: var(--color-brand-100);
+    color: var(--color-slate-900);
+  }
+
+  /* One consistent, visible keyboard focus style everywhere. */
+  :where(a, button, [role='button'], summary, select, input, textarea):focus-visible {
+    outline: 2px solid var(--color-brand-500);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  [role='button'],
+  summary,
+  select {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-slate-300) transparent;
+  }
+
   html {
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
@@ -17,6 +115,57 @@
   }
 }
 
+/* Card surfaces: white panel, hairline border, soft shadow. */
+@utility card {
+  background-color: #fff;
+  border: 1px solid var(--color-slate-200);
+  border-radius: 0.75rem;
+  box-shadow: var(--shadow-card);
+}
+
+/* Lift on hover for clickable cards and tiles. */
+@utility card-hover {
+  transition:
+    box-shadow 180ms ease,
+    transform 180ms ease,
+    border-color 180ms ease;
+  &:hover {
+    box-shadow: var(--shadow-lift);
+    border-color: var(--color-slate-300);
+    transform: translateY(-1px);
+  }
+}
+
+/* Primary call-to-action button in brand indigo. */
+@utility btn-primary {
+  color: #fff;
+  background-color: var(--color-brand-600);
+  box-shadow: var(--shadow-brand);
+  transition:
+    background-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
+  &:hover:not(:disabled) {
+    background-color: var(--color-brand-700);
+  }
+  &:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  &:disabled {
+    opacity: 0.5;
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
@@ -24,7 +173,7 @@
 .accredora-prose h1 {
   font-size: 1.375rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--color-slate-900);
   margin-bottom: 0.75rem;
   line-height: 1.3;
 }
@@ -32,17 +181,17 @@
 .accredora-prose h2 {
   font-size: 1.0625rem;
   font-weight: 600;
-  color: #0f172a;
+  color: var(--color-slate-900);
   margin-top: 1.25rem;
   margin-bottom: 0.5rem;
   padding-bottom: 0.25rem;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--color-slate-200);
 }
 
 .accredora-prose h3 {
   font-size: 0.9375rem;
   font-weight: 600;
-  color: #1e293b;
+  color: var(--color-slate-800);
   margin-top: 1rem;
   margin-bottom: 0.375rem;
 }
@@ -50,7 +199,7 @@
 .accredora-prose p {
   font-size: 0.9375rem;
   line-height: 1.65;
-  color: #334155;
+  color: var(--color-slate-700);
   margin-bottom: 0.75rem;
 }
 
@@ -58,7 +207,7 @@
 .accredora-prose ol {
   margin-left: 1.25rem;
   margin-bottom: 0.875rem;
-  color: #334155;
+  color: var(--color-slate-700);
   font-size: 0.9375rem;
   line-height: 1.6;
 }
@@ -77,5 +226,59 @@
 
 .accredora-prose strong {
   font-weight: 600;
-  color: #0f172a;
+  color: var(--color-slate-900);
+}
+
+.accredora-prose em {
+  font-style: italic;
+}
+
+.accredora-prose a {
+  color: var(--color-brand-700);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.accredora-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  background: var(--color-slate-100);
+  border-radius: 0.25rem;
+  padding: 0.05rem 0.3rem;
+}
+
+.accredora-prose blockquote {
+  border-left: 3px solid var(--color-brand-200);
+  padding-left: 0.875rem;
+  color: var(--color-slate-600);
+  margin-bottom: 0.75rem;
+}
+
+.accredora-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.5rem 0 1rem;
+  font-size: 0.8125rem;
+  display: block;
+  overflow-x: auto;
+}
+
+.accredora-prose th,
+.accredora-prose td {
+  border: 1px solid var(--color-slate-200);
+  padding: 0.4rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+  color: var(--color-slate-700);
+}
+
+.accredora-prose th {
+  background: var(--color-slate-50);
+  font-weight: 600;
+  color: var(--color-slate-900);
+  white-space: nowrap;
+}
+
+.accredora-prose tbody tr:nth-child(even) td {
+  background: rgb(246 247 251 / 0.6);
 }

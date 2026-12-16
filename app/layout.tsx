@@ -24,20 +24,20 @@ const jetBrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'ACCREDORA — Institutional Accreditation Evidence Management',
+  title: 'ACCREDORA — Don Bosco College, Mampetta NAAC Evidence Management',
   description:
-    'Enterprise institutional accreditation evidence management, AI classification, completeness tracking, document generation, RBAC, and real-time audit logging platform.',
+    'NAAC institutional accreditation evidence preparation and organisation platform for Don Bosco College, Mampetta, Kozhikode.',
   openGraph: {
-    title: 'ACCREDORA — Institutional Accreditation Evidence Management',
+    title: 'ACCREDORA — Don Bosco College, Mampetta NAAC Evidence Management',
     description:
-      'Enterprise institutional accreditation evidence management, AI classification, completeness tracking, document generation, RBAC, and real-time audit logging platform.',
+      'NAAC institutional accreditation evidence preparation and organisation platform for Don Bosco College, Mampetta, Kozhikode.',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'ACCREDORA — Institutional Accreditation Evidence Management',
+    title: 'ACCREDORA — Don Bosco College, Mampetta NAAC Evidence Management',
     description:
-      'Enterprise institutional accreditation evidence management, AI classification, completeness tracking, document generation, RBAC, and real-time audit logging platform.',
+      'NAAC institutional accreditation evidence preparation and organisation platform for Don Bosco College, Mampetta, Kozhikode.',
   },
 };
 
@@ -49,7 +49,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     >
       <body
         suppressHydrationWarning
-        className="font-sans antialiased bg-slate-50 text-slate-900 selection:bg-blue-100 selection:text-slate-900"
+        className="font-sans antialiased text-slate-900"
       >
         {children}
       </body>

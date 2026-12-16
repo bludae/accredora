@@ -15,10 +15,17 @@ const nextConfig: NextConfig = {
         protocol: 'https',
         hostname: 'picsum.photos',
         port: '',
-        pathname: '/**', // This allows any path under the hostname
+        pathname: '/**',
+      },
+      {
+        protocol: 'https',
+        hostname: 'firebasestorage.googleapis.com',
+        port: '',
+        pathname: '/**',
       },
     ],
   },
+  serverExternalPackages: ['pdfjs-dist', 'tesseract.js', 'exceljs', 'jimp'],
   output: 'standalone',
   transpilePackages: ['motion'],
   webpack: (config, {dev}) => {

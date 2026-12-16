@@ -2,53 +2,53 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    // Global default-deny safety net
+    // Default-Deny Safety Net
     match /{allPaths=**} {
       allow read, write: if false;
     }
 
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
     function isVerified() {
-      return request.auth != null && request.auth.token.email_verified == true;
+      return isSignedIn() && request.auth.token.email_verified == true;
     }
 
-    function isApprovedMember() {
-      return isVerified() && (
-        request.auth.token.approved == true ||
-        request.auth.token.role == 'admin' ||
-        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.approvalStatus == 'approved'
-      );
-    }
-
-    function isAdmin() {
-      return isVerified() && (
-        request.auth.token.role == 'admin' ||
-        firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid))
-      );
-    }
-
-    function isStaffOrAdmin() {
-      return isApprovedMember() && (
-        isAdmin() ||
-        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role in ['admin', 'staff']
-      );
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'safwancgm@gmail.com';
     }
 
     function isAllowedEvidenceMime() {
-      return request.resource.contentType.matches(
-        '^(application/pdf|text/plain|text/markdown|text/csv|application/json|application/msword|application/vnd\\.openxmlformats-officedocument\\.(wordprocessingml\\.document|spreadsheetml\\.sheet))$'
-      );
+      return request.resource.contentType.matches('application/pdf')
+        || request.resource.contentType.matches('application/vnd\\.openxmlformats-officedocument\\.wordprocessingml\\.document')
+        || request.resource.contentType.matches('application/vnd\\.openxmlformats-officedocument\\.spreadsheetml\\.sheet')
+        || request.resource.contentType.matches('text/.*')
+        || request.resource.contentType.matches('application/json')
+        || request.resource.contentType.matches('image/(jpeg|jpg|png|webp)')
+        || request.resource.contentType.matches('application/octet-stream');
     }
 
-    match /institutions/meridian/evidence/{userId}/{fileName} {
-      allow read: if isApprovedMember() && fileName.size() >= 1 && fileName.size() <= 240;
-      allow create, update: if isStaffOrAdmin() &&
-        request.auth.uid == userId &&
-        fileName.size() >= 1 && fileName.size() <= 240 &&
-        request.resource != null &&
-        request.resource.size > 0 &&
-        request.resource.size <= 25 * 1024 * 1024 &&
-        isAllowedEvidenceMime();
-      allow delete: if isAdmin() || (isStaffOrAdmin() && request.auth.uid == userId);
+    // Institutional Evidence Files (max 15 MB)
+    match /evidence/{userId}/{evidenceId}/{fileName} {
+      allow read: if isSignedIn();
+      allow create, update: if isVerified()
+        && (request.auth.uid == userId || isBootstrappedAdmin())
+        && request.resource.size > 0
+        && request.resource.size <= 15 * 1024 * 1024
+        && isAllowedEvidenceMime();
+      allow delete: if isVerified()
+        && (request.auth.uid == userId || isBootstrappedAdmin());
+    }
+
+    // Trained ML Model Artifacts (JSON only, max 15 MB)
+    match /ml-models/{fileName} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isBootstrappedAdmin()
+        && (request.resource == null || (
+          request.resource.size <= 15 * 1024 * 1024
+          && request.resource.contentType.matches('application/json')
+        ));
     }
   }
 }

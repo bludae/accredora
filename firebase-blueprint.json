@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Public institutional directory profile for an ACCREDORA member without PII.",
+      "description": "Public institutional directory profile for an ACCREDORA member at Don Bosco College, Mampetta without PII.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -29,7 +29,7 @@
     },
     "AdminRecord": {
       "title": "AdminRecord",
-      "description": "Trusted institutional administrator registry entry.",
+      "description": "Trusted institutional IQAC administrator registry entry.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -40,7 +40,7 @@
     },
     "AccreditationCriterion": {
       "title": "AccreditationCriterion",
-      "description": "Accreditation standard criterion with evidence quota and responsible owner.",
+      "description": "NAAC criterion indicator with evidence target, keyword hints, placeholder flag, and responsible coordinator.",
       "type": "object",
       "properties": {
         "code": { "type": "string", "minLength": 2, "maxLength": 32 },
@@ -57,7 +57,10 @@
         "visibility": { "type": "string", "enum": ["institution"] },
         "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "keywordHints": { "type": "array" },
+        "isPlaceholder": { "type": "boolean" },
+        "placeholderNote": { "type": "string", "minLength": 0, "maxLength": 400 }
       },
       "required": [
         "code", "standardId", "standardTitle", "title", "description",
@@ -67,7 +70,7 @@
     },
     "EvidenceArtifact": {
       "title": "EvidenceArtifact",
-      "description": "Uploaded institutional evidence metadata, AI classification mapping, and verification state.",
+      "description": "Uploaded NAAC evidence metadata, Storage reference, extracted text, scratch ML/AI suggestions, quality checks, and verification status.",
       "type": "object",
       "properties": {
         "title": { "type": "string", "minLength": 2, "maxLength": 240 },
@@ -89,7 +92,37 @@
         "version": { "type": "string", "minLength": 1, "maxLength": 32 },
         "visibility": { "type": "string", "enum": ["institution"] },
         "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "isDemo": { "type": "boolean" },
+        "isConfidential": { "type": "boolean" },
+        "storagePath": { "type": "string", "minLength": 0, "maxLength": 512 },
+        "downloadUrl": { "type": "string", "minLength": 0, "maxLength": 2048 },
+        "sha256": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "extractedText": { "type": "string", "minLength": 0, "maxLength": 20000 },
+        "extractionMethod": { "type": "string", "enum": ["text-layer", "ocr", "none"] },
+        "ocrConfidence": { "type": "number" },
+        "exifDate": { "type": "string", "minLength": 0, "maxLength": 64 },
+        "dHash": { "type": "string", "minLength": 0, "maxLength": 64 },
+        "documentClass": {
+          "type": "string",
+          "enum": [
+            "event_report", "workshop_report", "certificate", "circular_notice",
+            "mou", "meeting_minutes", "activity_report", "achievement_report",
+            "feedback_form", "other"
+          ]
+        },
+        "modelUsed": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "llmFallback": { "type": "boolean" },
+        "topContributingWords": { "type": "array" },
+        "entities": { "type": "object" },
+        "keywords": { "type": "object" },
+        "criterionSuggestions": { "type": "array" },
+        "secondOpinionAgreement": { "type": "string", "enum": ["agree", "disagree", "unavailable"] },
+        "secondOpinionCriterionIds": { "type": "array" },
+        "qualityFlags": { "type": "object" },
+        "photoType": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "photoCaption": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "linkedEvidenceId": { "type": "string", "minLength": 0, "maxLength": 128 }
       },
       "required": [
         "title", "fileName", "fileType", "fileSizeBytes", "department",
@@ -100,7 +133,7 @@
     },
     "GeneratedNarrative": {
       "title": "GeneratedNarrative",
-      "description": "AI-assisted accreditation narrative or Self-Assessment Report section draft.",
+      "description": "AI-assisted NAAC narrative or SSR section draft.",
       "type": "object",
       "properties": {
         "title": { "type": "string", "minLength": 2, "maxLength": 240 },
@@ -112,6 +145,7 @@
         "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
         "visibility": { "type": "string", "enum": ["institution"] },
+        "isDemo": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -123,7 +157,7 @@
     },
     "SubmissionPackage": {
       "title": "SubmissionPackage",
-      "description": "Accreditation submission dossier manifest, readiness sign-off, and lock status.",
+      "description": "NAAC submission preparation manifest, readiness sign-off, filename pattern, and lock status.",
       "type": "object",
       "properties": {
         "cycleName": { "type": "string", "minLength": 2, "maxLength": 160 },
@@ -135,6 +169,7 @@
         "status": { "type": "string", "enum": ["draft", "in_review", "locked", "submitted"] },
         "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "visibility": { "type": "string", "enum": ["institution"] },
+        "filenamePattern": { "type": "string", "minLength": 0, "maxLength": 120 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -153,7 +188,10 @@
         "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
         "actorRole": { "type": "string", "enum": ["admin", "staff", "reviewer"] },
         "action": { "type": "string", "minLength": 2, "maxLength": 64 },
-        "resourceType": { "type": "string", "enum": ["evidence", "criterion", "document", "submission", "user", "system"] },
+        "resourceType": {
+          "type": "string",
+          "enum": ["evidence", "criterion", "document", "submission", "user", "model", "template", "system"]
+        },
         "resourceId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "summary": { "type": "string", "minLength": 2, "maxLength": 500 },
         "visibility": { "type": "string", "enum": ["institution"] },
@@ -163,6 +201,129 @@
         "actorId", "actorName", "actorRole", "action",
         "resourceType", "resourceId", "summary", "visibility", "createdAt"
       ]
+    },
+    "EvidenceTemplate": {
+      "title": "EvidenceTemplate",
+      "description": "Admin-managed DOCX/PDF NAAC evidence document template definition.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "description": { "type": "string", "minLength": 0, "maxLength": 600 },
+        "defaultDocumentClass": {
+          "type": "string",
+          "enum": [
+            "event_report", "workshop_report", "certificate", "circular_notice",
+            "mou", "meeting_minutes", "activity_report", "achievement_report",
+            "feedback_form", "other"
+          ]
+        },
+        "defaultCriterionCode": { "type": "string", "minLength": 0, "maxLength": 32 },
+        "headerTitle": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "headerSubtitle": { "type": "string", "minLength": 0, "maxLength": 240 },
+        "footerText": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "fields": { "type": "array" },
+        "visibility": { "type": "string", "enum": ["institution"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "name", "description", "defaultDocumentClass",
+        "headerTitle", "headerSubtitle", "footerText", "fields", "visibility", "updatedAt"
+      ]
+    },
+    "TrainingSample": {
+      "title": "TrainingSample",
+      "description": "Reviewer-verified or synthetic labelled text sample used to train scratch ML classifiers.",
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "enum": [
+            "event_report", "workshop_report", "certificate", "circular_notice",
+            "mou", "meeting_minutes", "activity_report", "achievement_report",
+            "feedback_form", "other"
+          ]
+        },
+        "text": { "type": "string", "minLength": 5, "maxLength": 12000 },
+        "source": { "type": "string", "enum": ["synthetic", "reviewer"] },
+        "split": { "type": "string", "enum": ["train", "test"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "visibility": { "type": "string", "enum": ["institution"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["label", "text", "source", "createdBy", "visibility", "createdAt"]
+    },
+    "InstitutionConfig": {
+      "title": "InstitutionConfig",
+      "description": "Don Bosco College institutional entity lists, active ML classifier config, confidential local-only mode, and filename pattern.",
+      "type": "object",
+      "properties": {
+        "institutionName": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "location": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "accreditingBody": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "departments": { "type": "array" },
+        "venues": { "type": "array" },
+        "organisations": { "type": "array" },
+        "activeModelId": { "type": "string", "enum": ["naive_bayes", "logistic_regression", "linear_svm", "knn"] },
+        "confidenceThreshold": { "type": "number" },
+        "confidentialLocalOnly": { "type": "boolean" },
+        "filenamePattern": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "lastTrainedAt": { "type": "string", "minLength": 0, "maxLength": 64 },
+        "previousMetrics": { "type": "object" },
+        "latestMetrics": { "type": "object" },
+        "visibility": { "type": "string", "enum": ["institution"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "institutionName", "location", "accreditingBody", "departments", "venues",
+        "organisations", "activeModelId", "confidenceThreshold", "confidentialLocalOnly",
+        "filenamePattern", "visibility", "updatedAt"
+      ]
+    },
+    "MlModelRecord": {
+      "title": "MlModelRecord",
+      "description": "Metadata and Storage pointer for a trained scratch ML classifier artifact.",
+      "type": "object",
+      "properties": {
+        "modelId": { "type": "string", "enum": ["naive_bayes", "logistic_regression", "linear_svm", "knn"] },
+        "storagePath": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "accuracy": { "type": "number" },
+        "macroF1": { "type": "number" },
+        "sampleCount": { "type": "integer" },
+        "trainedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "visibility": { "type": "string", "enum": ["institution"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["modelId", "storagePath", "accuracy", "macroF1", "sampleCount", "trainedBy", "visibility", "createdAt"]
+    },
+    "CriterionEmbedding": {
+      "title": "CriterionEmbedding",
+      "description": "Cached Gemini embedding vector and content hash for a NAAC criterion indicator.",
+      "type": "object",
+      "properties": {
+        "criterionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contentHash": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "model": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "vector": { "type": "array" },
+        "visibility": { "type": "string", "enum": ["institution"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["criterionId", "contentHash", "model", "vector", "visibility", "updatedAt"]
+    },
+    "EvidenceChunk": {
+      "title": "EvidenceChunk",
+      "description": "Indexed text chunk and optional embedding for semantic search and grounded RAG.",
+      "type": "object",
+      "properties": {
+        "evidenceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "chunkIndex": { "type": "integer" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "vector": { "type": "array" },
+        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "visibility": { "type": "string", "enum": ["institution"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["evidenceId", "chunkIndex", "text", "uploadedBy", "visibility", "createdAt"]
     }
   },
   "firestore": {
@@ -176,27 +337,51 @@
     },
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminRecord" },
-      "description": "Trusted institutional admin registry."
+      "description": "Trusted institutional IQAC admin registry."
     },
     "/criteria/{criterionId}": {
       "schema": { "$ref": "#/entities/AccreditationCriterion" },
-      "description": "Accreditation standards and criteria records."
+      "description": "NAAC criteria indicators, keyword hints, and placeholder notes."
     },
     "/evidence/{evidenceId}": {
       "schema": { "$ref": "#/entities/EvidenceArtifact" },
-      "description": "Accreditation evidence repository artifacts and AI classifications."
+      "description": "NAAC evidence repository artifacts, extracted text, ML suggestions, and quality flags."
     },
     "/generatedDocs/{docId}": {
       "schema": { "$ref": "#/entities/GeneratedNarrative" },
-      "description": "AI-generated accreditation narratives and SAR drafts."
+      "description": "AI-generated NAAC narratives and SSR drafts."
     },
     "/submissions/{submissionId}": {
       "schema": { "$ref": "#/entities/SubmissionPackage" },
-      "description": "Accreditation submission dossiers and readiness manifests."
+      "description": "NAAC submission preparation manifests and readiness checklists."
     },
     "/auditLogs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLogEntry" },
       "description": "Immutable real-time activity audit trail."
+    },
+    "/templates/{templateId}": {
+      "schema": { "$ref": "#/entities/EvidenceTemplate" },
+      "description": "Admin-managed DOCX/PDF evidence document templates."
+    },
+    "/trainingSamples/{sampleId}": {
+      "schema": { "$ref": "#/entities/TrainingSample" },
+      "description": "Reviewer-corrected labelled training samples for scratch ML retraining."
+    },
+    "/institutionConfig/{configId}": {
+      "schema": { "$ref": "#/entities/InstitutionConfig" },
+      "description": "Don Bosco College entity lists, active ML classifier config, local-only mode, and filename pattern."
+    },
+    "/mlModels/{modelId}": {
+      "schema": { "$ref": "#/entities/MlModelRecord" },
+      "description": "Trained scratch ML classifier metadata and Storage pointers."
+    },
+    "/criterionEmbeddings/{criterionId}": {
+      "schema": { "$ref": "#/entities/CriterionEmbedding" },
+      "description": "Cached criterion embedding vectors for semantic NAAC mapping."
+    },
+    "/evidenceChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/EvidenceChunk" },
+      "description": "Chunked evidence text and embeddings for semantic search and grounded RAG."
     }
   }
 }

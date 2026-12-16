@@ -1,1 +1,6 @@
-{"name":"ACCREDORA","description":"Enterprise institutional accreditation evidence management, AI classification, completeness tracking, document generation, RBAC, and real-time audit logging platform.","requestFramePermissions":[],"majorCapabilities":["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]}
+{
+  "name": "ACCREDORA",
+  "description": "Enterprise institutional accreditation evidence management, AI classification, completeness tracking, document generation, RBAC, and real-time audit logging platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
