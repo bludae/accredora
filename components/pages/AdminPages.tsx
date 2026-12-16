@@ -7,7 +7,7 @@ import { ReportPaper } from '@/components/ReportPaper';
 import { Button, Card, Label, Notice, PageHeader, StepTitle, inputClass } from '@/components/ui/kit';
 import { shrinkImage } from '@/lib/client';
 import { splitPipes } from '@/lib/report';
-import { PAGES } from '@/lib/pages';
+import { pageById } from '@/lib/pages';
 import {
   EVIDENCE_CLASS_LABELS,
   EVIDENCE_DOCUMENT_CLASSES,
@@ -17,35 +17,22 @@ import {
 } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-const page = PAGES.find((p) => p.id === 'settings')!;
-
-export function SettingsPage() {
-  const [tab, setTab] = useState<'templates' | 'criteria'>('templates');
+export function TemplatesPage() {
+  const page = pageById('templates');
   return (
     <div className="space-y-6">
       <PageHeader title={page.label} hint={page.hint} />
-      <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1" role="tablist">
-        {(
-          [
-            ['templates', 'Report templates'],
-            ['criteria', 'NAAC criteria'],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => setTab(id)}
-            className={cn(
-              'rounded-lg px-4 py-2 text-sm font-semibold',
-              tab === id ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {tab === 'templates' ? <TemplatesEditor /> : <CriteriaEditor />}
+      <TemplatesEditor />
+    </div>
+  );
+}
+
+export function CriteriaPage() {
+  const page = pageById('criteria');
+  return (
+    <div className="space-y-6">
+      <PageHeader title={page.label} hint={page.hint} />
+      <CriteriaEditor />
     </div>
   );
 }

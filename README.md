@@ -7,16 +7,23 @@ ACCREDORA is a Next.js 15 + React 19 + TypeScript + Firebase (Auth, Firestore, S
 
 ---
 
-## What the app does (4 pages)
+## What the app does
+
+The home page (`/`) explains the system and links into the app. Inside the app, a sidebar menu shows only the pages the signed-in role can open.
 
 | Page | Who | What happens |
 |---|---|---|
-| **Create Report** | Staff | Upload the event files (circular, poster, attendance, photos) and write a short summary. The text of every file is read (PDF/Word text layer, OCR for posters). The AI writes the report in the college format (letterhead, *Report of the Event*, title, Objectives, Description, Outcomes, photographs). Staff edit it on the page and download it as PDF or Word, or send it for review. |
-| **Upload Report** | Staff | Upload a finished report (PDF/Word/scan). Basic checks run before it can go to a reviewer: readable text, letterhead, title, event date, every required section, not a duplicate, looks like a report. Staff also see their sent reports and the reviewer's notes. |
-| **Review & Verify** | Reviewer, IQAC Admin | A short summary first (description, report type, suggested NAAC criterion, key topics, check warnings), then the original file, an in-place editor for the report and **Verify** / **Return to staff** with a note. |
-| **Templates & Criteria** | IQAC Admin | Edit report templates (letterhead, logo, heading, fields and sections, list/paragraph layout, AI instructions) with a live preview, and the NAAC criteria list. |
+| **Dashboard** (`/dashboard`) | Everyone | Staff: quick actions, their report counts, returned reports with the reviewer's note. Reviewer/Admin: the review queue, counts, and verified reports per NAAC criterion. |
+| **Create Report** (`/create`) | Staff | Upload the event files (circular, poster, attendance, photos) and write a short summary. The text of every file is read (PDF/Word text layer, OCR for posters). The AI writes the report in the college format (letterhead, *Report of the Event*, title, Objectives, Description, Outcomes, photographs). Staff edit it on the page and download it as PDF or Word, or send it for review. |
+| **Upload Report** (`/upload`) | Staff | Upload a finished report (PDF/Word/scan). Basic checks run before it can go to a reviewer: readable text, letterhead, title, event date, every required section, not a duplicate, looks like a report. |
+| **My Reports** (`/my-reports`) | Staff | Every report the staff member sent, with its status, the reviewer's note, warnings and the file. |
+| **Review & Verify** (`/review`) | Reviewer, IQAC Admin | A short summary first (description, report type, suggested NAAC criterion, key topics, check warnings), then the original file, an in-place editor for the report and **Verify** / **Return to staff** with a note. |
+| **Report Library** (`/library`) | Everyone | All verified reports, searchable by text and filterable by NAAC criterion. |
+| **Report Templates** (`/templates`) | IQAC Admin | Edit report templates (letterhead, logo, heading, fields and sections, list/paragraph layout, AI instructions) with a live preview. |
+| **NAAC Criteria** (`/criteria`) | IQAC Admin | Add, edit and remove the NAAC criteria that reports are mapped to. |
+| **Help** (`/help`) | Everyone | How a report moves through the system, and answers to common questions for the current role. |
 
-A demo role switcher (Staff / Reviewer / IQAC Admin) is in the top bar.
+A demo role switcher (Staff / Reviewer / IQAC Admin) is at the bottom of the sidebar. Links like `/dashboard?as=reviewer` open the demo as that role.
 
 ### Where the AI / ML is used
 

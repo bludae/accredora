@@ -1,18 +1,19 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { CheckCircle2, Download, ExternalLink, Pencil, Save, Undo2, X } from 'lucide-react';
 import { useWorkspace } from '@/components/WorkspaceContext';
 import { ReportPaper } from '@/components/ReportPaper';
-import { STATUS_TEXT } from '@/components/pages/UploadReportPage';
+import { STATUS_TEXT } from '@/lib/status';
 import { Badge, Button, Card, Label, Notice, PageHeader, formatDate, inputClass } from '@/components/ui/kit';
 import { DOCX_MIME, PDF_MIME, base64ToBlob, downloadBlob, postJson, type BuiltReport } from '@/lib/client';
 import { parseReportText, reportToPlainText, titleField, type ReportValues } from '@/lib/report';
-import { PAGES } from '@/lib/pages';
+import { pageById } from '@/lib/pages';
 import { EVIDENCE_CLASS_LABELS, type EvidenceArtifact, type EvidenceTemplate } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-const page = PAGES.find((p) => p.id === 'review')!;
+const page = pageById('review');
 
 type Tab = 'todo' | 'returned' | 'verified';
 const TABS: Array<{ id: Tab; label: string; match: (e: EvidenceArtifact) => boolean }> = [
@@ -31,8 +32,11 @@ function templateFor(item: EvidenceArtifact, templates: EvidenceTemplate[]): Evi
 
 export function ReviewPage() {
   const { evidence, templates } = useWorkspace();
-  const [tab, setTab] = useState<Tab>('todo');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // A link like /review?id=ev-123 (from the dashboard) opens that report straight away.
+  const linkedId = useSearchParams().get('id');
+  const linked = evidence.find((e) => e.id === linkedId);
+  const [tab, setTab] = useState<Tab>(() => (linked ? TABS.find((t) => t.match(linked))?.id ?? 'todo' : 'todo'));
+  const [selectedId, setSelectedId] = useState<string | null>(linked?.id ?? null);
 
   const lists = useMemo(() => {
     const sorted = [...evidence].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -45,7 +49,7 @@ export function ReviewPage() {
   return (
     <div className="space-y-6">
       <PageHeader title={page.label} hint={page.hint} />
-      <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
         <Card className="p-0 sm:p-0">
           <div className="flex border-b border-slate-200" role="tablist">
             {TABS.map((t) => (
