@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { CheckCircle2, Download, FileText, ImageIcon, RotateCcw, Send, Sparkles, Trash2, XCircle } from 'lucide-react';
 import { useWorkspace } from '@/components/WorkspaceContext';
 import { useHandoff } from '@/components/Handoff';
@@ -20,7 +21,7 @@ import {
 } from '@/lib/client';
 import { detailFields, sectionFields, titleField, type ReportValues } from '@/lib/report';
 import type { DraftNote } from '@/lib/report-draft';
-import { PAGES } from '@/lib/pages';
+import { pageById } from '@/lib/pages';
 
 interface EventFile {
   id: string;
@@ -33,10 +34,11 @@ interface EventFile {
   usePhoto: boolean;
 }
 
-const page = PAGES.find((p) => p.id === 'create')!;
+const page = pageById('create');
 
 export function CreateReportPage() {
-  const { templates, institutionConfig, notify, setActiveSection } = useWorkspace();
+  const { templates, institutionConfig, notify } = useWorkspace();
+  const router = useRouter();
   const { setHandoff } = useHandoff();
 
   const [templateId, setTemplateId] = useState(templates[0]?.id ?? '');
@@ -148,7 +150,7 @@ export function CreateReportPage() {
     if (!built) return;
     const file = new File([base64ToBlob(built.pdfBase64, PDF_MIME)], `${built.fileNameBase}.pdf`, { type: PDF_MIME });
     setHandoff({ file, templateId: template.id, text: built.text });
-    setActiveSection('upload');
+    router.push('/upload');
   };
 
   const startOver = () => {

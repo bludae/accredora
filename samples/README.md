@@ -25,8 +25,10 @@ project in a viva, without using real college documents.
    not a report).
 3. Switch to **Reviewer** → **Review & Verify** → open the report → read the summary →
    **View & edit report** → **Save changes** → **Verify** (or **Return to staff** with a note).
-4. Switch to **IQAC Admin** → **Templates & Criteria** → change the letterhead or a
-   section → **Preview**.
+4. Switch to **IQAC Admin** → **Report Templates** → change the letterhead or a
+   section → **Preview**. **NAAC Criteria** holds the criteria list.
+5. Back as **Staff**, open **Dashboard** or **My Reports** to see the reviewer's decision,
+   and **Report Library** to find verified reports by NAAC criterion.
 
 The poster (08) is an image, so it is read with OCR (Tesseract) or, when a
 Gemini key is set, with Gemini. Without either, its text cannot be read.

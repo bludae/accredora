@@ -57,7 +57,6 @@ import type {
   GeneratedDocStatus,
   GeneratedNarrative,
   InstitutionConfig,
-  NavSection,
   PermissionAction,
   QualityFlags,
   SubmissionPackage,
@@ -129,10 +128,6 @@ interface WorkspaceContextValue {
   switchDemoPersona: (userId: string) => void;
   signInGoogle: () => Promise<void>;
   signOutGoogle: () => Promise<void>;
-
-  // Navigation
-  activeSection: NavSection;
-  setActiveSection: (section: NavSection) => void;
 
   // Domain Data
   users: UserProfile[];
@@ -283,7 +278,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const [demoPersonaId, setDemoPersonaId] = useState<string>('user-staff-1');
-  const [activeSection, setActiveSection] = useState<NavSection>('create');
   const [notification, setNotification] = useState<NotificationBanner | null>(null);
 
   const notify = useCallback((tone: NotificationBanner['tone'], message: string) => {
@@ -1743,8 +1737,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     switchDemoPersona,
     signInGoogle,
     signOutGoogle,
-    activeSection,
-    setActiveSection,
     users,
     criteria,
     evidence,

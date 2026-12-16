@@ -75,7 +75,16 @@ export type AuditResourceType =
   | 'template'
   | 'system';
 
-export type NavSection = 'create' | 'upload' | 'review' | 'settings';
+export type NavSection =
+  | 'dashboard'
+  | 'create'
+  | 'upload'
+  | 'my-reports'
+  | 'review'
+  | 'library'
+  | 'templates'
+  | 'criteria'
+  | 'help';
 
 export type PermissionAction =
   | 'view_admin_dashboard'

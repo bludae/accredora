@@ -1,24 +1,24 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, FileText, RotateCcw, Send, XCircle } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { AlertTriangle, ArrowRight, CheckCircle2, FileText, RotateCcw, Send, XCircle } from 'lucide-react';
 import { useWorkspace } from '@/components/WorkspaceContext';
 import { useHandoff } from '@/components/Handoff';
-import { Badge, Button, Card, FileDrop, Notice, PageHeader, StepTitle, formatBytes, formatDate, inputClass } from '@/components/ui/kit';
+import { Button, Card, FileDrop, Notice, PageHeader, StepTitle, formatBytes, inputClass } from '@/components/ui/kit';
 import { ACCEPTED_REPORTS, extractFile, postJson, type ExtractResult } from '@/lib/client';
 import { canSendForReview, checkReportText, titleField, type ReportCheck } from '@/lib/report';
 import { uploadEvidenceFile } from '@/lib/firebase';
-import { PAGES } from '@/lib/pages';
+import { pageById } from '@/lib/pages';
 import {
   EVIDENCE_CLASS_LABELS,
   type AiClassificationResult,
-  type EvidenceArtifact,
   type EvidenceDocumentClass,
-  type EvidenceStatus,
   type QualityFlags,
 } from '@/lib/types';
 
-const page = PAGES.find((p) => p.id === 'upload')!;
+const page = pageById('upload');
 
 const REPORT_CLASSES: EvidenceDocumentClass[] = [
   'event_report',
@@ -39,14 +39,6 @@ interface CheckedReport {
   quality: QualityFlags | null;
 }
 
-export const STATUS_TEXT: Record<EvidenceStatus, { label: string; tone: 'neutral' | 'brand' | 'success' | 'warning' | 'danger' }> = {
-  pending: { label: 'Waiting for review', tone: 'brand' },
-  under_review: { label: 'Being reviewed', tone: 'brand' },
-  verified: { label: 'Verified', tone: 'success' },
-  rejected: { label: 'Returned for changes', tone: 'danger' },
-  archived: { label: 'Archived', tone: 'neutral' },
-};
-
 /** The first `n` sentences of a text, at most 500 characters. */
 function firstSentences(text: string, n: number): string {
   const flat = text.replace(/\s+/g, ' ').trim();
@@ -63,6 +55,7 @@ async function sha256Hex(file: Blob): Promise<string> {
 
 export function UploadReportPage() {
   const { templates, criteria, evidence, currentUser, institutionConfig, addEvidence, cloudConnected, notify } = useWorkspace();
+  const router = useRouter();
   const { handoff, setHandoff } = useHandoff();
 
   const [templateId, setTemplateId] = useState(handoff?.templateId ?? templates[0]?.id ?? '');
@@ -221,6 +214,7 @@ export function UploadReportPage() {
       if (saved) {
         notify('success', `"${saved.title}" was sent to the reviewer.`);
         setResult(null);
+        router.push('/my-reports');
       }
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Could not send the report.');
@@ -229,20 +223,20 @@ export function UploadReportPage() {
     }
   };
 
-  const myReports = useMemo(
-    () =>
-      evidence
-        .filter((e) => e.uploadedBy === currentUser.id && e.status !== 'archived')
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    [currentUser.id, evidence]
-  );
-
   if (!template) return <Notice tone="warning">No report template exists yet. Ask the IQAC admin to add one.</Notice>;
   const ready = result ? canSendForReview(result.checks) : false;
 
   return (
     <div className="space-y-6">
-      <PageHeader title={page.label} hint={page.hint} />
+      <PageHeader
+        title={page.label}
+        hint={page.hint}
+        actions={
+          <Link href="/my-reports" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:text-brand-800">
+            My reports <ArrowRight className="h-4 w-4" aria-hidden />
+          </Link>
+        }
+      />
 
       <Card>
         <StepTitle step={1} title="Choose the report type and upload the file" hint="The report is checked against this template." />
@@ -313,34 +307,6 @@ export function UploadReportPage() {
         </Card>
       )}
 
-      <Card>
-        <StepTitle title="My reports" hint="Reports you have sent and what the reviewer decided." />
-        {myReports.length === 0 ? (
-          <p className="text-sm text-slate-500">You have not sent any reports yet.</p>
-        ) : (
-          <ul className="divide-y divide-slate-100">
-            {myReports.map((e) => (
-              <MyReportRow key={e.id} item={e} />
-            ))}
-          </ul>
-        )}
-      </Card>
     </div>
-  );
-}
-
-function MyReportRow({ item }: { item: EvidenceArtifact }) {
-  const s = STATUS_TEXT[item.status];
-  return (
-    <li className="flex flex-wrap items-start gap-3 py-3">
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-medium text-slate-800">{item.title}</p>
-        <p className="text-xs text-slate-500">Sent {formatDate(item.createdAt)}</p>
-        {item.status === 'rejected' && item.reviewNote && (
-          <p className="mt-1 rounded bg-red-50 px-2 py-1 text-sm text-red-800">Reviewer: {item.reviewNote}</p>
-        )}
-      </div>
-      <Badge tone={s.tone}>{s.label}</Badge>
-    </li>
   );
 }
