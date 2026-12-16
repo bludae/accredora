@@ -170,6 +170,12 @@ interface WorkspaceContextValue {
         | 'photoType'
         | 'photoCaption'
         | 'isConfidential'
+        | 'title'
+        | 'summary'
+        | 'extractedText'
+        | 'downloadUrl'
+        | 'storagePath'
+        | 'version'
       >
     >,
     auditSummary?: string
@@ -276,8 +282,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     DEFAULT_INSTITUTION_CONFIG
   );
 
-  const [demoPersonaId, setDemoPersonaId] = useState<string>('user-admin-1');
-  const [activeSection, setActiveSection] = useState<NavSection>('admin-dashboard');
+  const [demoPersonaId, setDemoPersonaId] = useState<string>('user-staff-1');
+  const [activeSection, setActiveSection] = useState<NavSection>('create');
   const [notification, setNotification] = useState<NotificationBanner | null>(null);
 
   const notify = useCallback((tone: NotificationBanner['tone'], message: string) => {
@@ -987,6 +993,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           | 'photoType'
           | 'photoCaption'
           | 'isConfidential'
+          | 'title'
+          | 'summary'
+          | 'extractedText'
+          | 'downloadUrl'
+          | 'storagePath'
+          | 'version'
         >
       >,
       auditSummary?: string
@@ -1485,7 +1497,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       if (firebaseUser && cloudConnected) {
         try {
           await setDoc(doc(db, 'templates', updatedTemplate.id), {
-            ...updatedTemplate,
+            ...toFirestorePlain(updatedTemplate),
             updatedAt: serverTimestamp(),
           });
         } catch (error) {

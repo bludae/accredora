@@ -7,32 +7,25 @@ ACCREDORA is a Next.js 15 + React 19 + TypeScript + Firebase (Auth, Firestore, S
 
 ---
 
-## Core Capabilities
+## What the app does (4 pages)
 
-1. **NAAC Framework & Criteria Management (`C1`–`C7`)**
-   - Ships with clearly marked placeholder criteria for NAAC Criteria 1–7, CSV bulk import/export, and an Admin College Lists editor (Departments, Campus Venues, Organisations).
-   - Preserves Role-Based Access Control (**Admin / IQAC**, **Staff / Department Coordinator**, **External / NAAC Reviewer**) and an immutable real-time Activity Audit Log.
-2. **Real File Storage & Server-Side Text Extraction**
-   - Supports up to 15 MB uploads (`.pdf`, `.docx`, `.xlsx`, `.csv`, `.txt`, `.md`, `.json`, `.jpg`, `.jpeg`, `.png`, `.webp`) with SHA-256 hashing and Firebase Storage sync.
-   - Extracts text server-side via `pdfjs-dist`, `mammoth`, `xlsx`, `tesseract.js` OCR (`eng+mal` with fallback to `eng`), image EXIF dates via `exifr`, and 64-bit perceptual `dHash` via `jimp` (capped at 20,000 characters).
-3. **From-Scratch Classical ML & NLP Pipeline (`lib/ml/`)**
-   - Every core ML/NLP algorithm is implemented from scratch in pure TypeScript with comments and `node:test` unit tests — no black-box ML packages.
-   - **Confidential / Local-Only Mode**: Toggleable in ML Model Lab and per-document upload so sensitive documents run strictly on local TypeScript algorithms without sending text to Gemini.
-4. **Quality Assurance Checks**
-   - Exact SHA-256 duplicates, 64-hash MinHash + Jaccard near-duplicates, TF-IDF cosine duplicates, and perceptual `dHash` image duplicates.
-   - From-scratch Isolation Forest + rule checks (future date, EXIF vs. document date gap > 14 days, short text, low OCR confidence, missing key entities).
-   - Optional Gemini Vision photo type classification & captioning, plus event-report linking.
-5. **Semantic Search & Grounded NAAC RAG Assistant**
-   - Document chunking, hybrid Gemini-embedding / TF-IDF filtered search, and a strictly grounded assistant that cites exact repository file names and explicitly calls out missing evidence.
-6. **Institutional Insights Workbench**
-   - K-Means++ clustering with Elbow WCSS curve & 2D PCA projection, Collapsed Gibbs Sampling LDA topic modeling, VADER-style feedback sentiment analysis, and side-by-side TextRank Extractive vs. Gemini Abstractive summaries.
-7. **Standardized NAAC Document Templates (DOCX + PDF) & Submission Package (ZIP)**
-   - **Programme files → filled report:** staff attach a programme's circular, brochure, attendance sheet or notes; text is extracted (text layer / OCR) and the from-scratch auto-fill suggests a value for each template field with a confidence level and source file. Suggestions run locally and are only applied after staff review; the files are listed in the report as numbered annexures and filed as linked evidence.
-   - 7 built-in Don Bosco College templates + Admin Template Builder, embedded photos, optional side-by-side Gemini wording refinement, and real `.docx` (`docx`) + `.pdf` (`pdf-lib`) export.
-   - Submission Prep packages verified, non-duplicate evidence into `/{standardId}/{criterionCode}/` folders inside a real `.zip` (`jszip`) with an automated `00_NAAC_Index_and_Checklist.pdf` and a 3-sheet `00_NAAC_Evidence_Checklist.xlsx` (`exceljs`).
-8. **Human-in-the-Loop IQAC Review Queue**
-   - Surfaces low-confidence predictions, LLM fallbacks, pending uploads, and quality warnings.
-   - Reviewer corrections are stored as `TrainingSample` (`source: "reviewer"`) records and immediately feed back into Model Lab retraining with Before vs. After Accuracy & Macro-F1 tracking.
+| Page | Who | What happens |
+|---|---|---|
+| **Create Report** | Staff | Upload the event files (circular, poster, attendance, photos) and write a short summary. The text of every file is read (PDF/Word text layer, OCR for posters). The AI writes the report in the college format (letterhead, *Report of the Event*, title, Objectives, Description, Outcomes, photographs). Staff edit it on the page and download it as PDF or Word, or send it for review. |
+| **Upload Report** | Staff | Upload a finished report (PDF/Word/scan). Basic checks run before it can go to a reviewer: readable text, letterhead, title, event date, every required section, not a duplicate, looks like a report. Staff also see their sent reports and the reviewer's notes. |
+| **Review & Verify** | Reviewer, IQAC Admin | A short summary first (description, report type, suggested NAAC criterion, key topics, check warnings), then the original file, an in-place editor for the report and **Verify** / **Return to staff** with a note. |
+| **Templates & Criteria** | IQAC Admin | Edit report templates (letterhead, logo, heading, fields and sections, list/paragraph layout, AI instructions) with a live preview, and the NAAC criteria list. |
+
+A demo role switcher (Staff / Reviewer / IQAC Admin) is in the top bar.
+
+### Where the AI / ML is used
+
+- **Report writing** (`lib/report-draft.ts`, `/api/reports/draft`): rule-based template auto-fill, key-value line extraction, rule-based NER, TextRank extractive summary and cue-sentence search work offline; Gemini (when `GEMINI_API_KEY` is set) writes the sections using only facts from the summary and files. File text is passed to Gemini as data, never as instructions.
+- **Reading files** (`/api/extract`): pdf.js text layer, Word (mammoth), Excel/CSV, Tesseract OCR (`eng+mal`, 45 s time limit), Gemini Vision for posters when available, EXIF date, perceptual dHash.
+- **Upload checks** (`lib/report.ts`, `/api/ai/classify`, `/api/ml/quality`): section parsing and date detection; document-type classifier (Naive Bayes / Logistic Regression / Linear SVM / kNN on TF-IDF, with heading rules); NAAC criterion ranking (TF-IDF cosine + keyword hints, or Gemini embeddings); RAKE/TextRank keywords; duplicates by SHA-256, MinHash, TF-IDF cosine and dHash; Isolation Forest anomaly score.
+- **Report files** (`/api/reports/build`): real `.docx` (`docx`) and `.pdf` (`pdf-lib`) on the college letterhead.
+
+The rest of the from-scratch library below (K-Means + PCA, LDA, sentiment, chunking) is kept with its unit tests but has no screen in this version.
 
 ---
 
@@ -92,7 +85,7 @@ evidence-only engine in `lib/narrative.ts`. Never commit `.env.local`.
 
 ```bash
 # Run all unit tests (accreditation logic, Firestore/Storage rules, scratch ML & NLP)
-npx --yes tsx --test lib/accreditation.test.ts lib/navigation.test.ts firestore.rules.test.ts lib/ml/*.test.ts lib/narrative.test.ts lib/ai-autofill.test.ts
+npx --yes tsx --test lib/accreditation.test.ts lib/pages.test.ts lib/report.test.ts firestore.rules.test.ts lib/ml/*.test.ts lib/narrative.test.ts lib/ai-autofill.test.ts
 
 # Lint TypeScript, React, and Firestore security rules
 npm run lint

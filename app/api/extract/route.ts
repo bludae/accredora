@@ -57,7 +57,20 @@ async function computeImageDHash(buffer: Buffer): Promise<string | undefined> {
   }
 }
 
+/**
+ * Tesseract can hang for ever when its language files cannot be loaded (no internet and no
+ * local eng.traineddata), so the whole OCR step gets a time limit and then gives up quietly.
+ */
 async function runOcr(buffer: Buffer): Promise<{ text: string; confidence: number }> {
+  try {
+    return await withTimeout(runTesseract(buffer), 45_000, 'OCR');
+  } catch (err) {
+    console.warn('OCR skipped:', err instanceof Error ? err.message : err);
+    return { text: '', confidence: 0 };
+  }
+}
+
+async function runTesseract(buffer: Buffer): Promise<{ text: string; confidence: number }> {
   try {
     const Tesseract = await import('tesseract.js');
     // Attempt English + Malayalam first; gracefully fall back to English if Malayalam traineddata is unavailable

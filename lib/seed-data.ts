@@ -1336,29 +1336,39 @@ export const SAMPLE_UPLOAD_DOCUMENTS = [
   },
 ];
 
+// Letterhead used by every report template (admins can change it per template).
+// The subtitle uses " | " between lines; the footer uses " | " between columns and ";" between lines.
+const LETTERHEAD_TITLE = 'DON BOSCO COLLEGE';
+const LETTERHEAD_SUBTITLE =
+  'MAMPETTA, MUKKOM, CALICUT 673 602 | ACCREDITED BY NAAC WITH B++ | AFFILIATED TO THE UNIVERSITY OF CALICUT';
+const LETTERHEAD_FOOTER =
+  '9605156418; 0495-2297297 | www.dbcmampetta.ac.in; dbcofficemampetta@gmail.com | Mampetta, Mukkom; Kozhikode - 673 602';
+
 // Appendix F: 7 Standard NAAC Institutional Evidence Templates (Admin-editable in Template Builder)
 export const SEED_TEMPLATES: EvidenceTemplate[] = [
   {
     id: 'tpl-event-report',
     name: 'Event Report',
-    description: 'Standard report for college seminars, celebrations, talks, and departmental events.',
+    description: 'Report of a college event: objectives, description and outcomes on the college letterhead.',
     defaultDocumentClass: 'event_report',
     defaultCriterionCode: '3.1',
-    headerTitle: 'DON BOSCO COLLEGE, MAMPETTA, KOZHIKODE',
-    headerSubtitle: 'IQAC Institutional Evidence Document — Event Report',
-    footerText: 'Prepared via ACCREDORA · Don Bosco College, Mampetta · For Internal NAAC Documentation Only',
-    updatedAt: '2026-11-01T09:00:00Z',
+    headerTitle: LETTERHEAD_TITLE,
+    headerSubtitle: LETTERHEAD_SUBTITLE,
+    footerText: LETTERHEAD_FOOTER,
+    reportHeading: 'REPORT OF THE EVENT',
+    updatedAt: '2026-12-16T09:00:00Z',
     visibility: 'institution',
     fields: [
-      { id: 'f-title', name: 'eventTitle', label: 'Event Title', type: 'text', required: true, placeholder: 'e.g., National Seminar on Emerging Technologies' },
-      { id: 'f-dept', name: 'department', label: 'Organising Department / Cell', type: 'select', required: true, options: DEFAULT_DEPARTMENTS },
+      { id: 'f-title', name: 'eventTitle', label: 'Event Title', type: 'text', required: true, placeholder: 'e.g., Digital Poster Making Competition' },
+      { id: 'f-dept', name: 'department', label: 'Organised by (Department / Club)', type: 'text', required: true, placeholder: 'e.g., Red Ribbon Club' },
       { id: 'f-date', name: 'eventDate', label: 'Event Date', type: 'date', required: true },
-      { id: 'f-venue', name: 'venue', label: 'Venue', type: 'select', required: true, options: DEFAULT_VENUES },
-      { id: 'f-coord', name: 'coordinator', label: 'Coordinator Name', type: 'text', required: true, placeholder: 'e.g., Prof. Rahul Menon' },
+      { id: 'f-venue', name: 'venue', label: 'Venue', type: 'text', required: false, placeholder: 'e.g., Savio Hall' },
+      { id: 'f-coord', name: 'coordinator', label: 'Coordinator Name', type: 'text', required: false, placeholder: 'e.g., Prof. Rahul Menon' },
       { id: 'f-guests', name: 'resourcePersons', label: 'Chief Guest / Resource Person(s)', type: 'text', required: false, placeholder: 'Name, Designation, Organisation' },
-      { id: 'f-count', name: 'participantCount', label: 'Total Participants', type: 'number', required: true, placeholder: 'e.g., 120' },
-      { id: 'f-obj', name: 'objectives', label: 'Objectives of the Event', type: 'textarea', required: true, placeholder: 'List key academic or institutional objectives...' },
-      { id: 'f-desc', name: 'description', label: 'Detailed Event Narrative & Outcomes', type: 'textarea', required: true, placeholder: 'Describe proceedings, keynote takeaways, and measurable student outcomes...' },
+      { id: 'f-count', name: 'participantCount', label: 'Total Participants', type: 'number', required: false, placeholder: 'e.g., 120' },
+      { id: 'f-obj', name: 'objectives', label: 'Objectives', type: 'textarea', required: true, format: 'numbered', guidance: '3 to 5 objectives. Each one is a single sentence that starts with "To".' },
+      { id: 'f-desc', name: 'description', label: 'Description', type: 'textarea', required: true, format: 'paragraph', guidance: 'One paragraph of 80 to 150 words: who organised the event, what it was, the date, time and venue, why it was held and what happened.' },
+      { id: 'f-outcomes', name: 'outcomes', label: 'Outcomes', type: 'textarea', required: true, format: 'bullets', guidance: '4 or 5 outcomes in the past tense, about what participants gained.' },
       { id: 'f-photos', name: 'photos', label: 'Event Photographs', type: 'photo-list', required: false },
     ],
   },
@@ -1368,9 +1378,9 @@ export const SEED_TEMPLATES: EvidenceTemplate[] = [
     description: 'Hands-on workshop, FDP, or technical training report with resource partner details.',
     defaultDocumentClass: 'workshop_report',
     defaultCriterionCode: '1.2',
-    headerTitle: 'DON BOSCO COLLEGE, MAMPETTA, KOZHIKODE',
-    headerSubtitle: 'IQAC Institutional Evidence Document — Workshop / Seminar Report',
-    footerText: 'Prepared via ACCREDORA · Don Bosco College, Mampetta · For Internal NAAC Documentation Only',
+    headerTitle: LETTERHEAD_TITLE,
+    headerSubtitle: LETTERHEAD_SUBTITLE,
+    footerText: LETTERHEAD_FOOTER,
     updatedAt: '2026-11-01T09:00:00Z',
     visibility: 'institution',
     fields: [
@@ -1392,9 +1402,9 @@ export const SEED_TEMPLATES: EvidenceTemplate[] = [
     description: 'Documents faculty attendance/presentation in FDPs, conferences, workshops, or BoS.',
     defaultDocumentClass: 'certificate',
     defaultCriterionCode: '6.2',
-    headerTitle: 'DON BOSCO COLLEGE, MAMPETTA, KOZHIKODE',
-    headerSubtitle: 'IQAC Institutional Evidence Document — Faculty Participation Report',
-    footerText: 'Prepared via ACCREDORA · Don Bosco College, Mampetta · For Internal NAAC Documentation Only',
+    headerTitle: LETTERHEAD_TITLE,
+    headerSubtitle: LETTERHEAD_SUBTITLE,
+    footerText: LETTERHEAD_FOOTER,
     updatedAt: '2026-11-01T09:00:00Z',
     visibility: 'institution',
     fields: [
@@ -1414,9 +1424,9 @@ export const SEED_TEMPLATES: EvidenceTemplate[] = [
     description: 'Records academic ranks, sports medals, cultural prizes, hackathons, and placements.',
     defaultDocumentClass: 'achievement_report',
     defaultCriterionCode: '5.2',
-    headerTitle: 'DON BOSCO COLLEGE, MAMPETTA, KOZHIKODE',
-    headerSubtitle: 'IQAC Institutional Evidence Document — Student Achievement Report',
-    footerText: 'Prepared via ACCREDORA · Don Bosco College, Mampetta · For Internal NAAC Documentation Only',
+    headerTitle: LETTERHEAD_TITLE,
+    headerSubtitle: LETTERHEAD_SUBTITLE,
+    footerText: LETTERHEAD_FOOTER,
     updatedAt: '2026-11-01T09:00:00Z',
     visibility: 'institution',
     fields: [
@@ -1436,9 +1446,9 @@ export const SEED_TEMPLATES: EvidenceTemplate[] = [
     description: 'Structured minutes for IQAC, Department Council, Anti-Ragging, or Statutory Committees.',
     defaultDocumentClass: 'meeting_minutes',
     defaultCriterionCode: '6.1',
-    headerTitle: 'DON BOSCO COLLEGE, MAMPETTA, KOZHIKODE',
-    headerSubtitle: 'IQAC Institutional Evidence Document — Official Meeting Minutes',
-    footerText: 'Prepared via ACCREDORA · Don Bosco College, Mampetta · For Internal NAAC Documentation Only',
+    headerTitle: LETTERHEAD_TITLE,
+    headerSubtitle: LETTERHEAD_SUBTITLE,
+    footerText: LETTERHEAD_FOOTER,
     updatedAt: '2026-11-01T09:00:00Z',
     visibility: 'institution',
     fields: [
@@ -1458,9 +1468,9 @@ export const SEED_TEMPLATES: EvidenceTemplate[] = [
     description: 'NSS, Extension, Club, Women Development Cell, or Green Campus activity report.',
     defaultDocumentClass: 'activity_report',
     defaultCriterionCode: '3.2',
-    headerTitle: 'DON BOSCO COLLEGE, MAMPETTA, KOZHIKODE',
-    headerSubtitle: 'IQAC Institutional Evidence Document — Extension / Co-Curricular Activity Report',
-    footerText: 'Prepared via ACCREDORA · Don Bosco College, Mampetta · For Internal NAAC Documentation Only',
+    headerTitle: LETTERHEAD_TITLE,
+    headerSubtitle: LETTERHEAD_SUBTITLE,
+    footerText: LETTERHEAD_FOOTER,
     updatedAt: '2026-11-01T09:00:00Z',
     visibility: 'institution',
     fields: [
@@ -1481,9 +1491,9 @@ export const SEED_TEMPLATES: EvidenceTemplate[] = [
     description: 'Index cover page summarizing an institutional NAAC criterion evidence bundle.',
     defaultDocumentClass: 'other',
     defaultCriterionCode: '1.1',
-    headerTitle: 'DON BOSCO COLLEGE, MAMPETTA, KOZHIKODE',
-    headerSubtitle: 'NAAC Institutional Evidence Cover Sheet',
-    footerText: 'Prepared via ACCREDORA · Don Bosco College, Mampetta · Evidence Organisation Tool Only',
+    headerTitle: LETTERHEAD_TITLE,
+    headerSubtitle: LETTERHEAD_SUBTITLE,
+    footerText: LETTERHEAD_FOOTER,
     updatedAt: '2026-11-01T09:00:00Z',
     visibility: 'institution',
     fields: [

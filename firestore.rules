@@ -294,7 +294,8 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'name', 'description', 'defaultDocumentClass', 'defaultCriterionCode',
-          'headerTitle', 'headerSubtitle', 'footerText', 'fields', 'visibility', 'updatedAt'
+          'headerTitle', 'headerSubtitle', 'footerText', 'reportHeading', 'logoDataUrl',
+          'fields', 'visibility', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
         isBoundedString(data.name, 2, 160) &&
@@ -304,6 +305,8 @@ service cloud.firestore {
         isBoundedString(data.headerTitle, 2, 200) &&
         isBoundedString(data.headerSubtitle, 0, 240) &&
         isBoundedString(data.footerText, 0, 300) &&
+        isOptionalBoundedString(data, 'reportHeading', 120) &&
+        isOptionalBoundedString(data, 'logoDataUrl', 400000) &&
         data.fields is list && data.fields.size() <= 40 &&
         data.visibility == 'institution' &&
         data.updatedAt is timestamp;
@@ -478,9 +481,11 @@ service cloud.firestore {
           (
             isReviewer() &&
             existing().status != 'archived' &&
-            incoming().status == existing().status &&
+            incoming().status in ['under_review', 'verified', 'rejected'] &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'documentClass', 'criterionIds', 'reviewNote', 'qualityFlags', 'linkedEvidenceId', 'updatedAt'
+              'status', 'reviewNote', 'reviewedBy', 'title', 'summary', 'extractedText',
+              'downloadUrl', 'storagePath', 'version',
+              'documentClass', 'criterionIds', 'qualityFlags', 'linkedEvidenceId', 'updatedAt'
             ])
           ) ||
           (

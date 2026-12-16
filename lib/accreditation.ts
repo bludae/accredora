@@ -48,7 +48,7 @@ export const RBAC_MATRIX: Record<UserRole, Record<PermissionAction, boolean>> = 
   reviewer: {
     view_admin_dashboard: true,
     manage_criteria: false,
-    approve_evidence: false,
+    approve_evidence: true,
     upload_evidence: false,
     edit_own_evidence: false,
     delete_any_evidence: false,

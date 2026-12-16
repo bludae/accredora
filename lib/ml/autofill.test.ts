@@ -82,13 +82,18 @@ test('event report is filled from a circular plus report notes', () => {
   assert.match(byField.resourcePersons.value, /Dr\. Anitha Nair/);
   assert.equal(byField.participantCount.value, '132');
   assert.equal(byField.participantCount.sourceFile, 'notes.docx');
-  // Select fields only ever take one of the configured options
-  const deptField = eventTemplate.fields.find((f) => f.name === 'department')!;
-  assert.ok(deptField.options!.includes(byField.department.value));
-  const venueField = eventTemplate.fields.find((f) => f.name === 'venue')!;
-  assert.ok(venueField.options!.includes(byField.venue.value));
-  assert.equal(byField.department.value, 'Computer Applications');
+  // Free-text fields keep what the circular says
   assert.equal(byField.venue.value, 'Seminar Hall');
+  // Select fields (the workshop template still uses lists) only ever take one of the configured options
+  const ws = Object.fromEntries(
+    suggestTemplateValues(workshopTemplate, [{ fileName: 'circular.pdf', text: CIRCULAR }], {}).map((s) => [s.fieldName, s])
+  );
+  const deptField = workshopTemplate.fields.find((f) => f.name === 'department')!;
+  assert.ok(deptField.options!.includes(ws.department.value));
+  const venueField = workshopTemplate.fields.find((f) => f.name === 'venue')!;
+  assert.ok(venueField.options!.includes(ws.venue.value));
+  assert.equal(ws.department.value, 'Computer Applications');
+  assert.equal(ws.venue.value, 'Seminar Hall');
   assert.match(byField.objectives.value, /^To introduce students to ethical issues in AI\./);
   assert.notEqual(byField.objectives.value, byField.eventTitle.value);
   // The narrative is a low-confidence TextRank draft made of real sentences
@@ -113,7 +118,7 @@ test('host department is not mistaken for a collaborating organisation, and miss
   assert.equal(suggestTemplateValues(workshopTemplate, [{ fileName: 'empty.txt', text: '   ' }]).length, 0);
   // A venue that is not in the college's configured list is not forced onto a list option
   const unknownVenue = suggestTemplateValues(
-    eventTemplate,
+    workshopTemplate,
     [{ fileName: 'c.txt', text: 'Venue: Rooftop Garden\nEvent: Poetry Evening' }],
     {}
   );

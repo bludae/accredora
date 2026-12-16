@@ -75,20 +75,7 @@ export type AuditResourceType =
   | 'template'
   | 'system';
 
-export type NavSection =
-  | 'admin-dashboard'
-  | 'staff-dashboard'
-  | 'repository'
-  | 'upload'
-  | 'criteria'
-  | 'completeness'
-  | 'generator'
-  | 'submission'
-  | 'audit-rbac'
-  | 'model-lab'
-  | 'search-assistant'
-  | 'insights'
-  | 'review-queue';
+export type NavSection = 'create' | 'upload' | 'review' | 'settings';
 
 export type PermissionAction =
   | 'view_admin_dashboard'
@@ -302,6 +289,12 @@ export interface TemplateField {
   required: boolean;
   placeholder?: string;
   options?: string[];
+  /** How a long-text section is laid out in the report: a paragraph, a numbered list or bullets. */
+  format?: 'paragraph' | 'numbered' | 'bullets';
+  /** Instruction for the AI writer, e.g. "3 to 5 objectives, each starting with 'To'". */
+  guidance?: string;
+  /** Short fields (date, venue ...) are only used to write the report unless this is true. */
+  showInReport?: boolean;
 }
 
 export interface EvidenceTemplate {
@@ -313,6 +306,10 @@ export interface EvidenceTemplate {
   headerTitle: string;
   headerSubtitle: string;
   footerText: string;
+  /** Centred heading printed above the title, e.g. "REPORT OF THE EVENT". */
+  reportHeading?: string;
+  /** College logo for the letterhead, as a small PNG/JPEG data URL. */
+  logoDataUrl?: string;
   fields: TemplateField[];
   visibility: 'institution';
   updatedAt: string;
