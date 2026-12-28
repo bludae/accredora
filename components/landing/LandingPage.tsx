@@ -325,7 +325,7 @@ function Features() {
             <TileText
               icon={Sparkles}
               title="Writes the first draft"
-              text="Every section of the report is filled from your files, and each line shows which file it came from — so nothing is invented and everything can be checked."
+              text="The draft draws on your files and can include source references. Review every section and verify the facts before using it."
             />
           </Tile>
 
@@ -562,7 +562,7 @@ function UnderTheHood() {
           <h2 className="mt-3 font-display text-3xl font-bold tracking-tight sm:text-4xl">More than one API call.</h2>
           <p className="mt-4 text-slate-300">
             The classifiers, keyword extraction, duplicate detection and anomaly detection are written from scratch in TypeScript and
-            run on ACCREDORA’s own server. Gemini is used only to write the text, and the app still works without it.
+            run on ACCREDORA’s own server. When configured, Gemini can draft text, read uploaded images and support semantic search. Local fallbacks remain available without it.
           </p>
         </Reveal>
 

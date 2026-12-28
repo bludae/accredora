@@ -95,8 +95,8 @@ function sampleValues(t: EvidenceTemplate): Record<string, string> {
 
 function TemplatesEditor() {
   const { templates, saveTemplate, deleteTemplate, notify } = useWorkspace();
-  const [selectedId, setSelectedId] = useState(templates[0]?.id ?? '');
-  const [draft, setDraft] = useState<EvidenceTemplate | null>(templates[0] ? structuredClone(templates[0]) : null);
+  const [selectedId, setSelectedId] = useState('');
+  const [draft, setDraft] = useState<EvidenceTemplate | null>(null);
   const [preview, setPreview] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -179,7 +179,7 @@ function TemplatesEditor() {
       return;
     }
     if (!window.confirm(`Delete the template "${draft.name}"? Reports already sent are not affected.`)) return;
-    await deleteTemplate(draft.id);
+    if (!(await deleteTemplate(draft.id))) return;
     const next = templates.find((t) => t.id !== draft.id);
     setSelectedId(next?.id ?? '');
     setDraft(next ? structuredClone(next) : null);
@@ -221,7 +221,7 @@ function TemplatesEditor() {
       </Card>
 
       {!draft ? (
-        <Notice>Create a template to get started.</Notice>
+        <Notice>Select a template or create one to get started.</Notice>
       ) : (
         <div className="space-y-6">
           <Card>

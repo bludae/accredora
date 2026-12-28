@@ -259,7 +259,7 @@ export function CreateReportPage() {
             <StepTitle
               step={3}
               title="Summarise the event in a few lines"
-              hint="What happened, who organised it, when and where, and why. Only write facts; the AI will not invent anything else."
+              hint="What happened, who organised it, when and where, and why. Only write facts; review the generated report for errors."
             />
             <textarea
               aria-label="Event summary"

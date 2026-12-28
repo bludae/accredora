@@ -225,7 +225,7 @@ interface WorkspaceContextValue {
   }) => Promise<GeneratedNarrative | null>;
   updateGeneratedDocStatus: (docId: string, status: GeneratedDocStatus) => Promise<void>;
   saveTemplate: (template: EvidenceTemplate) => Promise<void>;
-  deleteTemplate: (templateId: string) => Promise<void>;
+  deleteTemplate: (templateId: string) => Promise<boolean>;
   updateInstitutionConfig: (updates: Partial<InstitutionConfig>, auditSummary?: string) => Promise<void>;
   toggleSubmissionChecklist: (itemKey: string) => Promise<void>;
   toggleSubmissionDocument: (evidenceId: string) => Promise<void>;
@@ -663,6 +663,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         }
       )
     );
+    unsubs.push(onSnapshot(query(collection(db, 'templates'), where('visibility', '==', 'institution')), (snap) => setTemplates(snap.docs.map((d) => ({ ...(d.data() as EvidenceTemplate), id: d.id, updatedAt: toIsoString(d.data().updatedAt) }))), (err) => handleFirestoreError(err, OperationType.LIST, 'templates')));
 
     return () => {
       unsubs.forEach((fn) => fn());
@@ -1488,6 +1489,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           ? prev.map((t) => (t.id === updatedTemplate.id ? updatedTemplate : t))
           : [...prev, updatedTemplate];
       });
+      if (firebaseUser && !cloudConnected) return notify('error', 'Cloud unavailable. Changes are only in this session; reconnect and try again.');
       if (firebaseUser && cloudConnected) {
         try {
           await setDoc(doc(db, 'templates', updatedTemplate.id), {
@@ -1496,6 +1498,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           });
         } catch (error) {
           console.warn('Template cloud save warning:', error);
+          notify('error', 'Cloud save failed. Check your draft and retry; changes may not persist.');
+          return;
         }
       }
       await recordAuditEvent(
@@ -1504,7 +1508,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         updatedTemplate.id,
         `Saved evidence document template "${updatedTemplate.name}" (${updatedTemplate.fields.length} fields).`
       );
-      notify('success', `Template "${updatedTemplate.name}" saved.`);
+      notify('success', 'Template "' + updatedTemplate.name + (firebaseUser ? '" saved.' : '" saved for this session only.'));
     },
     [activeRole, cloudConnected, firebaseUser, notify, recordAuditEvent]
   );
@@ -1513,25 +1517,28 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     async (templateId: string) => {
       if (!hasPermission(activeRole, 'manage_templates')) {
         notify('error', 'Only IQAC Administrators can delete templates.');
-        return;
+        return false;
       }
       const target = templates.find((t) => t.id === templateId);
-      if (!target) return;
-      setTemplates((prev) => prev.filter((t) => t.id !== templateId));
+      if (!target) return false;
+      if (firebaseUser && !cloudConnected) { notify('error', 'Cloud unavailable. Template was not deleted; reconnect and try again.'); return false; }
       if (firebaseUser && cloudConnected) {
         try {
           await deleteDoc(doc(db, 'templates', templateId));
         } catch (error) {
           console.warn('Template cloud delete warning:', error);
+          notify('error', 'Cloud delete failed. Template was not deleted; please try again.'); return false;
         }
       }
+      setTemplates((prev) => prev.filter((t) => t.id !== templateId));
       await recordAuditEvent(
         'TEMPLATE_DELETED',
         'template',
         templateId,
         `Deleted evidence template "${target.name}".`
       );
-      notify('info', `Deleted template "${target.name}".`);
+      notify('info', 'Template "' + target.name + (firebaseUser ? '" deleted.' : '" removed for this session only.'));
+      return true;
     },
     [activeRole, cloudConnected, firebaseUser, notify, recordAuditEvent, templates]
   );
